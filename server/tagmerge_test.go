@@ -285,6 +285,69 @@ func TestMergeBudgets(t *testing.T) {
 	}
 }
 
+// A budget's countTransfers (ADR 0029) moves with its budget and comes back on undo (#154).
+func TestMergeCountTransfers(t *testing.T) {
+	setCT := func(t *testing.T, b *Book, id string, on bool) {
+		t.Helper()
+		tg := *b.data.tagByID(id)
+		tg.CountTransfers = on
+		if err := b.updateTag(tg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ct := func(b *Book, id string) bool { return b.data.tagByID(id).CountTransfers }
+
+	// the target's budget wins: it keeps its own switch; undo restores the source's
+	b := mergeBook(t)
+	setCT(t, b, "t-lunch2", true)
+	p, err := b.mergeTags("t-bus", MergeRequest{SourceIDs: []string{"t-lunch2"}})
+	if err != nil || p.Budget.Outcome != "target" || ct(b, "t-bus") || p.Tag.CountTransfers {
+		t.Fatalf("target wins: %v %+v", err, p)
+	}
+	if _, err := b.undoMerge(p.MergeID); err != nil {
+		t.Fatal(err)
+	}
+	if !ct(b, "t-lunch2") || ct(b, "t-bus") {
+		t.Fatalf("undo: source %v, target %v", ct(b, "t-lunch2"), ct(b, "t-bus"))
+	}
+
+	// a target with the switch on keeps it through merge and undo
+	b = mergeBook(t)
+	setCT(t, b, "t-bus", true)
+	p, err = b.mergeTags("t-bus", MergeRequest{SourceIDs: []string{"t-lunch2"}})
+	if err != nil || !ct(b, "t-bus") {
+		t.Fatalf("target on: %v %+v", err, b.data.tagByID("t-bus"))
+	}
+	if _, err := b.undoMerge(p.MergeID); err != nil || !ct(b, "t-bus") || ct(b, "t-lunch2") {
+		t.Fatalf("undo, target on: %v %+v %+v", err, b.data.tagByID("t-bus"), b.data.tagByID("t-lunch2"))
+	}
+
+	// a source budget moves to a target without one, switch included; undo takes it back
+	b = mergeBook(t)
+	setCT(t, b, "t-lunch2", true)
+	p, err = b.mergeTags("t-lunch", MergeRequest{SourceIDs: []string{"t-lunch2", "t-lunch4"}})
+	if err != nil || p.Budget.Outcome != "source" || !p.Tag.CountTransfers || !ct(b, "t-lunch") {
+		t.Fatalf("source moves: %v %+v %+v", err, p, b.data.tagByID("t-lunch"))
+	}
+	if _, err := b.undoMerge(p.MergeID); err != nil {
+		t.Fatal(err)
+	}
+	if ct(b, "t-lunch") || !ct(b, "t-lunch2") {
+		t.Fatalf("undo: target %v, source %v", ct(b, "t-lunch"), ct(b, "t-lunch2"))
+	}
+
+	// the budget chosen from two: only its switch comes along
+	b = mergeBook(t)
+	setCT(t, b, "t-lunch2", true)
+	p, err = b.mergeTags("t-lunch", MergeRequest{SourceIDs: []string{"t-lunch2", "t-lunch3"}, BudgetFrom: "t-lunch3"})
+	if err != nil || ct(b, "t-lunch") {
+		t.Fatalf("chosen budget: %v %+v", err, b.data.tagByID("t-lunch"))
+	}
+	if _, err := b.undoMerge(p.MergeID); err != nil || !ct(b, "t-lunch2") || ct(b, "t-lunch3") {
+		t.Fatalf("undo, chosen: %v %+v %+v", err, b.data.tagByID("t-lunch2"), b.data.tagByID("t-lunch3"))
+	}
+}
+
 func TestMergeValidation(t *testing.T) {
 	b := mergeBook(t)
 	before := snap(t, b)
@@ -350,6 +413,27 @@ func TestMergeUndoRefusesAfterEdits(t *testing.T) {
 		"target renamed": func(t *testing.T, b *Book) {
 			tg := *b.data.tagByID("t-lunch")
 			tg.Name = "Food"
+			if err := b.updateTag(tg); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"target budget switch flipped": func(t *testing.T, b *Book) {
+			tg := *b.data.tagByID("t-lunch")
+			tg.CountTransfers = !tg.CountTransfers
+			if err := b.updateTag(tg); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"target memo edited": func(t *testing.T, b *Book) {
+			tg := *b.data.tagByID("t-lunch")
+			tg.Memo = "note added after the merge"
+			if err := b.updateTag(tg); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"target group changed": func(t *testing.T, b *Book) {
+			tg := *b.data.tagByID("t-lunch")
+			tg.Group = "Food"
 			if err := b.updateTag(tg); err != nil {
 				t.Fatal(err)
 			}
