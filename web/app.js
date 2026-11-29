@@ -1441,6 +1441,9 @@ function budgetCard(t) {
    resolves them; the budget dialog edits the list. */
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const hasAmountHistory = (cycle) => !cycle || cycle === "monthly";
+// a typed month as YYYY-MM ("2026-9" too, where the field is plain text), or "" when it is not one
+const normMonth = (s) => { const m = /^\s*(\d{4})-(\d{1,2})\s*$/.exec(s || ""), v = m ? `${m[1]}-${m[2].padStart(2, "0")}` : ""; return MONTH_RE.test(v) ? v : ""; };
+const nextMonth = (month) => { const [y, m] = month.split("-").map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`; };
 function amountFor(list, month) {
   let v = list.length ? list[0].amountMinor : undefined;
   for (const a of list) { if (a.from > month) break; v = a.amountMinor; }
@@ -3118,6 +3121,8 @@ function openTagDialog(kind, editId) {
   const hasBudget = !!(t && t.limitMinor !== undefined), role = t ? tagRole(t) : newBudget ? "budget" : "category";
   const roleOpts = Object.keys(TAGROLE_L).map((r) => `<option value="${r}" ${r === role ? "selected" : ""}>${esc(__(TAGROLE_L[r]))}</option>`).join("");
   const cyc = (t && t.cycle) || "monthly", every = (t && t.cycleEvery) || 1;
+  // the month this period starts in: Limit is its entry in the amount by month (ADR 0030)
+  const amtKey = (hasBudget && hasAmountHistory(t.cycle) && t.periodStart ? t.periodStart : state.data.today).slice(0, 7);
   const preset = !hasBudget ? "monthly:1" : cyc === "range" ? "range" : BUDGET_PRESETS.some(([c, n]) => c === cyc && n === every) ? `${cyc}:${every}` : "custom";
   const presetOpts = BUDGET_PRESETS.map(([c, n]) => `<option value="${c}:${n}" ${preset === `${c}:${n}` ? "selected" : ""}>${esc(cycleName(c, n))}</option>`).join("")
     + `<option value="custom" ${preset === "custom" ? "selected" : ""}>${esc(__("Custom…"))}</option><option value="range" ${preset === "range" ? "selected" : ""}>${esc(__("Date range"))}</option>`;
@@ -3132,8 +3137,10 @@ function openTagDialog(kind, editId) {
     field(N_("Period"), `<select name="preset">${presetOpts}</select>`, "f-budget") +
     // a monthly budget's amount by month (ADR 0030); Limit is this period's entry
     `<fieldset class="amounts wide f-budget f-monthly"><legend>${esc(__("Amount by month"))}</legend><ul class="amtlist" id="amtList"></ul>`
-      + `<div class="amtadd"><input type="month" name="amtFrom" id="amtFrom" pattern="\\d{4}-\\d{2}" aria-label="${esc(__("From month"))}">`
-      + `<input type="number" name="amtValue" id="amtValue" step="any" min="0.01" aria-label="${esc(__("Amount"))}">`
+      // labelled fields: an empty month input shows only dashes; where there is no month picker (Safari on macOS) it
+      // is a text field, so the placeholder gives the format. The month starts as the one after this period's.
+      + `<div class="amtadd"><label class="amtf"><span>${esc(__("From month"))}</span><input type="month" name="amtFrom" id="amtFrom" placeholder="YYYY-MM" value="${nextMonth(amtKey)}"></label>`
+      + `<label class="amtf"><span>${esc(__("Amount"))}</span><input type="number" name="amtValue" id="amtValue" step="any" min="0.01" placeholder="${esc(__("Amount"))}"></label>`
       + `<button type="button" class="smallbtn" id="amtAdd">${esc(__("Add"))}</button></div></fieldset>` +
     field(N_("Every"), `<span class="moneyrow"><input name="every" type="number" min="1" max="99" value="${every}"><select name="unit">${enumOptions(CYCLE_UNIT_L, Object.keys(CYCLE_UNIT_L), cyc === "range" ? "monthly" : cyc)}</select></span>`, "f-budget f-custom") +
     field(N_("First period starts"), `<input name="anchor" type="date" value="${t && cyc !== "range" ? esc(t.cycleStart || "") : ""}">`, "f-budget f-anchor") +
@@ -3147,14 +3154,14 @@ function openTagDialog(kind, editId) {
   // the amount by month of a monthly budget (ADR 0030): edited here, sent in full when there is one
   let amts = t && hasBudget && hasAmountHistory(t.cycle) ? (t.amounts || []).map((a) => ({ from: a.from, amountMinor: a.amountMinor })) : [];
   let amtCur = cur;
-  const curKey = (hasBudget && hasAmountHistory(t.cycle) && t.periodStart ? t.periodStart : state.data.today).slice(0, 7);
+  const curKey = amtKey;
   const monthly = () => el.role.value === "budget" && (/^monthly:/.test(el.preset.value) || (el.preset.value === "custom" && el.unit.value === "monthly"));
   const drawAmts = () => { $("#amtList").innerHTML = amountRowsHTML(amts, amtCur); };
   // the list changed: Limit shows this period's amount
   const amtsChanged = () => { if (amts.length) el.limit.value = decimal(amountFor(amts, curKey), amtCur); drawAmts(); };
   $("#amtAdd").addEventListener("click", () => {
-    const from = el.amtFrom.value, v = el.amtValue.value;
-    if (!MONTH_RE.test(from) || !(parseFloat(v) > 0)) { msg(__("Choose a month and an amount."), "error"); return; }
+    const from = normMonth(el.amtFrom.value), v = el.amtValue.value;
+    if (!from || !(parseFloat(v) > 0)) { msg(__("Choose a month and an amount."), "error"); return; }
     // the first change of a new list keeps what Limit says for this period
     if (!amts.length && parseFloat(el.limit.value) > 0) amts = [{ from: curKey, amountMinor: toMinor(el.limit.value, amtCur) }];
     amts = setAmountFrom(amts, from, toMinor(v, amtCur));
