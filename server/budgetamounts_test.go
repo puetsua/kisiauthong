@@ -206,6 +206,29 @@ func TestBudgetAmountsAPI(t *testing.T) {
 	if v := at(""); v.LimitMinor != 1200000 || len(v.Amounts) != 3 {
 		t.Errorf("this month: %+v", v)
 	}
+	// a later entry: answers still give this period's amount, so echoing limitMinor back changes nothing
+	nt, _ := time.Parse("2006-01", cur)
+	next := nt.AddDate(0, 1, 0).Format("2006-01")
+	body["amounts"] = []BudgetAmount{{From: m2, AmountMinor: 600000}, {From: m3, AmountMinor: 1000000}, {From: cur, AmountMinor: 1200000}, {From: next, AmountMinor: 1500000}}
+	var withNext Tag
+	if code := c.do("PUT", "/api/tags/"+tag.ID, body, &withNext); code != 200 || *withNext.LimitMinor != 1200000 || len(withNext.Amounts) != 4 {
+		t.Fatalf("a later entry: %d %+v", code, withNext)
+	}
+	var echoed Tag
+	if code := c.do("PUT", "/api/tags/"+tag.ID, map[string]interface{}{"name": "[TEST] Living 2", "currency": "TWD", "limitMinor": *withNext.LimitMinor, "cycle": "monthly"}, &echoed); code != 200 || len(echoed.Amounts) != 4 || echoed.Amounts[2].AmountMinor != 1200000 {
+		t.Fatalf("echoing limitMinor rewrote something: %d %+v", code, echoed)
+	}
+	if v := at(next + "-01"); v.LimitMinor != 1500000 {
+		t.Errorf("next month: %+v", v)
+	}
+	var stored int64
+	if err := s.db.QueryRow(`SELECT limit_minor FROM tags WHERE id=?`, tag.ID).Scan(&stored); err != nil || stored != 1500000 {
+		t.Errorf("tags.limit_minor keeps the latest entry: %d %v", stored, err)
+	}
+	body["amounts"] = []BudgetAmount{{From: m2, AmountMinor: 600000}, {From: m3, AmountMinor: 1000000}, {From: cur, AmountMinor: 1200000}}
+	if code := c.do("PUT", "/api/tags/"+tag.ID, body, nil); code != 200 {
+		t.Fatalf("drop the later entry: %d", code)
+	}
 	// /api/state: the current period's amount, and the history
 	var st struct {
 		Tags []struct {

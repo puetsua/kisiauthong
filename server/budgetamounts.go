@@ -167,6 +167,18 @@ func applyBudgetAmounts(t *Tag, prev *Tag, today string) error {
 	return nil
 }
 
+// tagOut is a tag as the API gives it (ADR 0030): limitMinor is the amount for the current
+// period, like everywhere else on output; the history is in amounts. In memory and in the
+// database limitMinor stays the latest entry.
+func tagOut(t Tag, today string) Tag {
+	if hasAmountHistory(t) && len(t.Amounts) > 0 {
+		start, _ := BudgetPeriod(t, today)
+		v := BudgetLimit(t, start)
+		t.LimitMinor = &v
+	}
+	return t
+}
+
 // prepareTag validates a tag from a request and settles its amount history.
 func (b *Book) prepareTag(t *Tag, prev *Tag) error {
 	if t.LimitMinor == nil && len(t.Amounts) > 0 { // amounts alone make it a budget

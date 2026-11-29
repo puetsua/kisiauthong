@@ -57,7 +57,11 @@ one fixed-date budget per month (the category is split across tags).
   added.
 - **API, backward compatible.**
   - `Tag` (create, replace, export) gains `amounts`
-    (`[{from, amountMinor}]`). `limitMinor` there is the latest amount.
+    (`[{from, amountMinor}]`).
+  - On output, `limitMinor` is always the amount for the current
+    period, wherever a tag is returned. A client that sends back the
+    `limitMinor` it read changes nothing, even when a later entry exists.
+    The latest amount in `tags.limit_minor` stays internal.
   - `PUT /api/tags/{id}` with `amounts` replaces the history. Without it,
     `limitMinor` is the amount for the current period, applied as above.
     A client that does not know about history keeps working.

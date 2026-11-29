@@ -310,7 +310,7 @@ func (b *Book) planMerge(targetID string, req MergeRequest) (*mergeLog, *MergePr
 		lg.dismissed = kept
 	}
 	p.DroppedKeys = len(lg.DroppedKeys)
-	p.Tag = after
+	p.Tag = tagOut(after, b.today())
 	return lg, p, nil
 }
 

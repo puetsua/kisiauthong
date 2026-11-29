@@ -425,7 +425,7 @@ func handleCreateTag(w http.ResponseWriter, r *http.Request, b *Book) {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	writeJSON(w, 201, t)
+	writeJSON(w, 201, tagOut(t, b.today()))
 }
 
 func handleUpdateTag(w http.ResponseWriter, r *http.Request, b *Book) {
@@ -465,7 +465,7 @@ func handleUpdateTag(w http.ResponseWriter, r *http.Request, b *Book) {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	writeJSON(w, 200, t)
+	writeJSON(w, 200, tagOut(t, b.today()))
 }
 
 func handleCreateReserve(w http.ResponseWriter, r *http.Request, b *Book) {

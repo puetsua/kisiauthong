@@ -1572,9 +1572,9 @@ components:
           type: array
           description: >-
             A monthly budget's amount by month (ADR 0030), sorted by month;
-            left out for other tags. On output limitMinor is the latest
-            entry's amount. On input it replaces the history; leave it out to
-            change only the current month through limitMinor.
+            left out for other tags. On output limitMinor is the amount for
+            the current period. On input amounts replaces the history; leave
+            it out to change only the current month through limitMinor.
           minItems: 1
           maxItems: 1200
           items: { $ref: "#/components/schemas/BudgetAmount" }
