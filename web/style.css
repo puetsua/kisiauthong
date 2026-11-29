@@ -612,6 +612,18 @@ dialog .amtfill input{height:44px}
 .totals{margin-bottom:22px}
 
 /* account icon picker */
+/* a monthly budget's amount by month (ADR 0030): one row per entry, then the month and amount to add */
+.amounts{grid-column:1/-1;border:0;padding:0;margin:14px 0 0;min-width:0}
+.amounts legend{font-size:.86rem;color:var(--muted);padding:0;margin-bottom:6px}
+.amtlist{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column;gap:6px}
+.amtlist li{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:.95rem}
+.amtlist li span{flex:1;min-width:0;color:var(--ink)}
+.amtlist li b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.amtadd{display:flex;gap:8px;align-items:center}
+.amtadd input{margin-top:0;min-width:0}
+.amtadd input[type=month]{flex:1 1 9em}
+.amtadd input[type=number]{flex:1 1 7em}
+.amtadd .smallbtn{flex:none}
 .iconpick{grid-column:1/-1;border:0;padding:0;margin:14px 0 0;display:flex;flex-wrap:wrap;gap:8px}
 .iconpick legend{font-size:.86rem;color:var(--muted);padding:0;margin-bottom:6px}
 dialog .iconpick label{margin:0;display:block;cursor:pointer}

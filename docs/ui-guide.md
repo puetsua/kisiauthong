@@ -321,6 +321,15 @@ Check every UI change at 390×844 and 360 wide as well as on desktop.
   Ungrouped (未分組) as its placeholder when empty. The group only orders
   the tag picker's list (which shows no headings); the Tags page cards do
   not show it.
+- **Amount by month** (issue #151, ADR 0030): in the budget form of a
+  monthly budget, after Period, a `fieldset.amounts` titled Amount by month
+  (各月金額). It lists one row per entry (`.amtlist`): "From {month}"
+  ({month}起) and its amount, with Remove (disabled on the last entry). Below
+  it, a month field, an amount field and Add (`.amtadd`); Enter in the amount
+  adds rather than saves. Limit is the current period's entry: editing it
+  changes that month's row, and removing or adding a row updates Limit. Other
+  periods have no list. A budget's page shows the budget card for the period
+  on screen (September's card against September's amount), not only today's.
 - **Notes on accounts and tags** (issue #42): the user's own free text, edited
   as the last field of the account or category/budget form (a `textarea`
   labelled Note, 4000 characters, like a transaction note). The account page

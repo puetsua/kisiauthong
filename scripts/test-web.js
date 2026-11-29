@@ -48,7 +48,7 @@ sandbox.window = sandbox;
 vm.createContext(sandbox);
 vm.runInContext(read("i18n.js"), sandbox, { filename: "i18n.js" });
 vm.runInContext(read("theme.js"), sandbox, { filename: "theme.js" });
-vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, tagGroups, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText };", sandbox, { filename: "app.js" });
+vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, tagGroups, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory };", sandbox, { filename: "app.js" });
 const t = sandbox.__t;
 
 // made-up data: today is 2026-11-18; one own account with a reserve, two scheduled rows out and one in
@@ -2363,4 +2363,110 @@ test("budget dialog (ADR 0029): Count transfers between own accounts, off by def
     assert.match(strip($el("#dialogBody").innerHTML), /<span>計入自己帳戶之間的轉帳<\/span>/);
   } finally { t.setLang("en"); d.tags = was; }
 });
+// A monthly budget's amount by month (issue #151, ADR 0030)
+test("budget amounts (ADR 0030): the entry in effect for a month, and setting one", () => {
+  const list = [{ from: "2025-12", amountMinor: 700000 }, { from: "2026-01", amountMinor: 800000 }, { from: "2026-09", amountMinor: 600000 }, { from: "2026-10", amountMinor: 1000000 }];
+  const at = (m) => t.amountFor(list, m);
+  assert.deepStrictEqual([at("2025-01"), at("2025-12"), at("2026-01"), at("2026-08"), at("2026-09"), at("2026-10"), at("2026-11"), at("2030-01")],
+    [700000, 700000, 800000, 800000, 600000, 1000000, 1000000, 1000000], "before the first: the first; December -> January; after the last: the last");
+  assert.strictEqual(t.amountFor([], "2026-11"), undefined);
+  assert.deepStrictEqual(t.setAmountFrom(list, "2026-10", 900000).map((a) => a.amountMinor), [700000, 800000, 600000, 900000], "replaces that month");
+  assert.deepStrictEqual(t.setAmountFrom(list, "2026-03", 1).map((a) => a.from), ["2025-12", "2026-01", "2026-03", "2026-09", "2026-10"], "adds in month order");
+  assert.ok(t.hasAmountHistory("monthly") && t.hasAmountHistory(undefined) && !t.hasAmountHistory("weekly") && !t.hasAmountHistory("range"));
+});
+// fake form controls for the budget dialog: they keep their value and their listeners
+const control = (value = "") => { const c = { value, listeners: {}, focus: () => {} }; c.addEventListener = (type, fn) => { (c.listeners[type] = c.listeners[type] || []).push(fn); }; return c; };
+const fire = (c, type, ev) => c.listeners[type].forEach((fn) => fn(ev || { key: "", preventDefault: () => {}, target: c }));
+later.push(["budget dialog (ADR 0030): the amount by month, adding and removing an entry, Limit as this month's entry", async () => {
+  const d = t.state.data, was = d.tags, form = $el("#dialogForm"), realApi = sandbox.api, realLoad = sandbox.load, sent = [];
+  const living = { id: "b1", name: "生活費", currency: "TWD", limitMinor: 1000000, cycle: "monthly", cycleEvery: 1, spentMinor: 0, remainingMinor: 1000000, periodStart: "2026-11-01", periodEnd: "2026-11-30",
+    amounts: [{ from: "2026-09", amountMinor: 600000 }, { from: "2026-10", amountMinor: 1000000 }] };
+  const els = () => ({ role: control("budget"), preset: control("monthly:1"), unit: control("monthly"), limit: control("10000"), limitCur: control("TWD"), amtFrom: control(), amtValue: control(),
+    rangeStart: control(), rangeEnd: control(), every: control("1"), anchor: control() });
+  const fresh = () => { ["#amtAdd", "#amtList"].forEach((k) => { $el(k).listeners = {}; }); form.listeners = {}; form.elements = els(); return form.elements; };
+  const list = () => strip($el("#amtList").innerHTML);
+  sandbox.api = (path, opts) => { sent.push([opts && opts.method, path, opts && JSON.parse(opts.body)]); return Promise.resolve({}); };
+  sandbox.load = () => Promise.resolve();
+  sandbox.FormData = function (f) { return new Map(Object.entries(f.fields)); };
+  try {
+    d.tags = [living, { id: "b2", name: "Coffee", currency: "TWD", limitMinor: 50000, cycle: "weekly", cycleEvery: 1, periodStart: "2026-11-16", periodEnd: "2026-11-22" }];
+    let el = fresh();
+    t.openTagDialog(null, "b1");
+    assert.match(strip($el("#dialogBody").innerHTML), /<fieldset class="amounts wide f-budget f-monthly"><legend>Amount by month<\/legend><ul class="amtlist" id="amtList"><\/ul><div class="amtadd"><input type="month" name="amtFrom" id="amtFrom" pattern="\\d\{4\}-\\d\{2\}" aria-label="From month"><input type="number" name="amtValue" id="amtValue" step="any" min="0.01" aria-label="Amount"><button type="button" class="smallbtn" id="amtAdd">Add<\/button><\/div><\/fieldset>/);
+    assert.strictEqual(list(), '<li><span>From September 2026</span><b>TWD 6,000</b><button type="button" class="smallbtn" data-amt-del="2026-09" aria-label="Remove September 2026">Remove</button></li>'
+      + '<li><span>From October 2026</span><b>TWD 10,000</b><button type="button" class="smallbtn" data-amt-del="2026-10" aria-label="Remove October 2026">Remove</button></li>');
+    // add December 12,000: the list grows, this month's Limit stays 10,000
+    el.amtFrom.value = "2026-12"; el.amtValue.value = "12000";
+    fire($el("#amtAdd"), "click");
+    assert.match(list(), /From October 2026<\/span><b>TWD 10,000<\/b>.*From December 2026<\/span><b>TWD 12,000<\/b>/);
+    assert.strictEqual(el.limit.value, "10000");
+    assert.strictEqual(el.amtValue.value, "", "the amount is cleared for the next one");
+    // remove October: November falls back to September's 6,000, and Limit says so
+    fire($el("#amtList"), "click", { target: { closest: () => ({ dataset: { amtDel: "2026-10" } }) } });
+    assert.doesNotMatch(list(), /October/);
+    assert.strictEqual(el.limit.value, "6000");
+    // Limit is this month's entry: 8,000 adds November, September stays
+    el.limit.value = "8000"; fire(el.limit, "change");
+    assert.match(list(), /From September 2026<\/span><b>TWD 6,000<\/b>.*From November 2026<\/span><b>TWD 8,000<\/b>.*From December 2026/);
+    // a month and an amount are both needed
+    el.amtFrom.value = ""; el.amtValue.value = "5";
+    fire($el("#amtAdd"), "click");
+    assert.strictEqual((list().match(/<li>/g) || []).length, 3);
+    // saved: the whole list goes with Limit as this month's amount
+    form.fields = { role: "budget", name: "生活費", group: "", memo: "", limit: "8000", limitCur: "TWD", preset: "monthly:1", anchor: "" };
+    await form.listeners.submit[0]({ preventDefault: () => {}, target: form });
+    const [method, path, body] = sent[sent.length - 1];
+    assert.deepStrictEqual([method, path, body.limitMinor, body.cycle], ["PUT", "/api/tags/b1", 800000, "monthly"]);
+    assert.deepStrictEqual(body.amounts, [{ from: "2026-09", amountMinor: 600000 }, { from: "2026-11", amountMinor: 800000 }, { from: "2026-12", amountMinor: 1200000 }]);
+    // the last entry cannot be removed
+    d.tags[0] = { ...living, amounts: [{ from: "2026-09", amountMinor: 600000 }] };
+    el = fresh();
+    t.openTagDialog(null, "b1");
+    assert.match(list(), /data-amt-del="2026-09" disabled/);
+    fire($el("#amtList"), "click", { target: { closest: () => ({ dataset: { amtDel: "2026-09" } }) } });
+    assert.match(list(), /From September 2026/, "still there");
+    // a weekly budget has no history: nothing is sent for it
+    el = fresh(); el.preset.value = "weekly:1"; el.unit.value = "weekly";
+    t.openTagDialog(null, "b2");
+    assert.strictEqual(list(), "");
+    form.fields = { role: "budget", name: "Coffee", group: "", memo: "", limit: "500", limitCur: "TWD", preset: "weekly:1", anchor: "" };
+    await form.listeners.submit[0]({ preventDefault: () => {}, target: form });
+    assert.strictEqual(sent[sent.length - 1][2].amounts, undefined);
+    // a new monthly budget with no entries: the server starts the history from Limit
+    el = fresh(); el.catId = control("");
+    t.openTagDialog("budget");
+    form.fields = { role: "budget", catId: "", name: "[TEST] New", group: "", memo: "", limit: "3000", limitCur: "TWD", preset: "monthly:1", anchor: "" };
+    await form.listeners.submit[0]({ preventDefault: () => {}, target: form });
+    assert.deepStrictEqual([sent[sent.length - 1][1], sent[sent.length - 1][2].amounts], ["/api/tags", undefined]);
+    // zh-TW
+    t.setLang("zh-TW");
+    d.tags[0] = living; fresh();
+    t.openTagDialog(null, "b1");
+    assert.match(strip($el("#dialogBody").innerHTML), /<legend>各月金額<\/legend>/);
+    assert.match(list(), /<span>2026年9月起<\/span><b>TWD 6,000<\/b><button type="button" class="smallbtn" data-amt-del="2026-09" aria-label="移除2026年9月">移除<\/button>/);
+  } finally {
+    t.setLang("en"); sandbox.api = realApi; sandbox.load = realLoad; delete sandbox.FormData; delete form.fields; delete form.elements; d.tags = was;
+  }
+}]);
+later.push(["budget page (ADR 0030): the card follows the month shown, with that month's amount from the server", async () => {
+  const d = t.state.data, was = d.tags, realApi = sandbox.api, asked = [];
+  const living = { id: "b1", name: "生活費", currency: "TWD", limitMinor: 1000000, cycle: "monthly", cycleEvery: 1, spentMinor: 300000, remainingMinor: 700000, periodStart: "2026-11-01", periodEnd: "2026-11-30" };
+  d.tags = [living];
+  sandbox.api = (path) => { asked.push(path); return Promise.resolve({ limitMinor: 600000, spentMinor: 650000, remainingMinor: -50000, periodStart: "2026-09-01", periodEnd: "2026-09-30" }); };
+  try {
+    // this month: the card from the books, no request
+    assert.match(strip(t.budgetCardFor(living, t.periodFor("month", "2026-11-18"))), /<b>TWD 3,000<\/b> <small>of TWD 10,000<\/small>/);
+    assert.strictEqual(asked.length, 0);
+    // September: asked once, then drawn against September's 6,000
+    const sep = t.periodFor("month", "2026-09-01");
+    assert.strictEqual(t.budgetCardFor(living, sep), "");
+    assert.strictEqual(t.budgetCardFor(living, sep), "", "not asked twice while the answer is on its way");
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepStrictEqual(asked, ["/api/tags/b1/budget?date=2026-09-30"]);
+    const card = strip(t.budgetCardFor(living, sep));
+    assert.match(card, /<b>TWD 6,500<\/b> <small>of TWD 6,000<\/small>/);
+    assert.match(card, /TWD 500 over/);
+    assert.match(card, /Ended /);
+  } finally { sandbox.api = realApi; d.tags = was; t.state.budgetAt = null; }
+}]);
 require("./run-tests.js")(later, n);
