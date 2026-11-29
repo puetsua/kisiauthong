@@ -850,7 +850,12 @@ paths:
       tags: [tags]
       operationId: updateTag
       summary: Replace a tag
-      description: "Send the whole tag; a tag without limitMinor has no budget."
+      description: >-
+        Send the whole tag; a tag without limitMinor has no budget. A monthly
+        budget's amounts replace its amount history (ADR 0030); without
+        amounts, limitMinor is the amount for the current period: it updates
+        or adds the entry for the month that period starts in and leaves
+        every other month as it was.
       security: [{ session: [] }, { apiKey: [] }]
       x-api-key-scope: "tags:write"
       requestBody:
@@ -864,6 +869,35 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Tag" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "500": { $ref: "#/components/responses/Error" }
+  /api/tags/{id}/budget:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get:
+      tags: [tags]
+      operationId: getTagBudget
+      summary: A budget in one period
+      description: >-
+        The budget for its period holding date (today when left out), with
+        the amount in effect for that period (ADR 0030) and the net spent up
+        to today (ADR 0021). 404 when the tag has no budget.
+      security: [{ session: [] }, { apiKey: [] }]
+      x-api-key-scope: read
+      parameters:
+        - name: date
+          in: query
+          required: false
+          description: Any day of the period, YYYY-MM-DD.
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: The budget in that period.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TagBudget" }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
@@ -1534,6 +1568,44 @@ components:
         memo: { type: string, maxLength: 4000 }
         group: { type: string, maxLength: 100, description: "The group that orders the tag in tag pickers (by group, then name; ungrouped last), trimmed with white space folded; empty or left out for ungrouped (ADR 0028). PUT replaces it like the other fields." }
         countTransfers: { type: boolean, default: false, description: "With a budget: transfers between own accounts that carry the tag count as spending (ADR 0029). Dropped when the tag has no budget." }
+        amounts:
+          type: array
+          description: >-
+            A monthly budget's amount by month (ADR 0030), sorted by month;
+            left out for other tags. On output limitMinor is the latest
+            entry's amount. On input it replaces the history; leave it out to
+            change only the current month through limitMinor.
+          minItems: 1
+          maxItems: 1200
+          items: { $ref: "#/components/schemas/BudgetAmount" }
+    BudgetAmount:
+      type: object
+      description: "A monthly budget's amount from a month on: a period uses the entry with the greatest from not after the month it starts in; periods before the first entry use the first (ADR 0030)."
+      required: [from, amountMinor]
+      properties:
+        from: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$", description: The first month, YYYY-MM. }
+        amountMinor: { type: integer, format: int64, exclusiveMinimum: 0 }
+    TagBudget:
+      type: object
+      required: [tagId, currency, today, limitMinor, cycle, cycleEvery, periodStart, periodEnd, spentMinor, remainingMinor]
+      properties:
+        tagId: { type: string }
+        currency: { type: string }
+        today: { type: string, format: date }
+        limitMinor: { type: integer, format: int64, description: The amount in effect for this period. }
+        cycle: { type: string }
+        cycleEvery: { type: integer }
+        cycleStart: { type: string }
+        cycleEnd: { type: string }
+        periodStart: { type: string, format: date }
+        periodEnd: { type: string, format: date }
+        spentMinor: { type: integer, format: int64, description: "Net spending in the period up to today (ADR 0021, 0029)." }
+        remainingMinor: { type: integer, format: int64 }
+        countTransfers: { type: boolean }
+        amounts:
+          type: array
+          description: Monthly budgets only.
+          items: { $ref: "#/components/schemas/BudgetAmount" }
     TagView:
       type: object
       required: [id, name, currency]
@@ -1543,11 +1615,15 @@ components:
         currency: { type: string }
         memo: { type: string }
         group: { type: string, description: "Left out when the tag is ungrouped (ADR 0028)." }
-        limitMinor: { type: integer, format: int64 }
+        limitMinor: { type: integer, format: int64, description: "The amount in effect for the current period (ADR 0030)." }
         cycle: { type: string }
         cycleEvery: { type: integer }
         cycleStart: { type: string }
         cycleEnd: { type: string }
+        amounts:
+          type: array
+          description: "A monthly budget's amount by month (ADR 0030)."
+          items: { $ref: "#/components/schemas/BudgetAmount" }
         periodStart: { type: string, format: date }
         periodEnd: { type: string, format: date }
         spentMinor: { type: integer, format: int64, description: "Net spending in the current period (ADR 0021); with countTransfers, tagged transfers between own accounts too (ADR 0029)." }

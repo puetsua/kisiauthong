@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS transaction_templates%[1]s (
   template_json TEXT NOT NULL, schedule_json TEXT NOT NULL, PRIMARY KEY(user_id, id));
 CREATE TABLE IF NOT EXISTS settings%[1]s (
   user_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(user_id, key));
-` + reserveTables + tagMergeTable
+` + reserveTables + tagMergeTable + budgetAmountTable
 
 // reserveTables hold reserves and their allocations (ADR 0013, migration 14).
 const reserveTables = `
@@ -109,7 +109,7 @@ CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
 `
 
 // tableNames are the per-user data tables.
-var tableNames = []string{"accounts", "transactions", "tags", "transaction_tags", "transaction_templates", "settings", "reserves", "allocations", "tag_merges"}
+var tableNames = []string{"accounts", "transactions", "tags", "transaction_tags", "transaction_templates", "settings", "reserves", "allocations", "tag_merges", "budget_amounts"}
 
 // tableNamesV8 are the tables migration 8 rebuilt (frozen with dataTablesV8).
 var tableNamesV8 = []string{"accounts", "transactions", "tags", "transaction_tags", "transaction_templates", "settings"}
@@ -182,6 +182,7 @@ var migrations = []func(tx *sql.Tx) error{
 	migrateTagGroup,                  // 17
 	migrateDerivedTransactionType,    // 18
 	migrateBudgetCountTransfers,      // 19
+	migrateBudgetAmounts,             // 20
 }
 
 func (s *Store) migrate() error {
@@ -680,6 +681,9 @@ func (b *Book) reload() error {
 		d.Tags = append(d.Tags, t)
 	}
 	tg.Close()
+	if err := loadBudgetAmounts(db, uid, d); err != nil {
+		return err
+	}
 	tt, err := db.Query(`SELECT transaction_id,tag_id FROM transaction_tags WHERE user_id=? ORDER BY rowid`, uid)
 	if err != nil {
 		return err
@@ -859,10 +863,22 @@ func (b *Book) insertAccount(a Account) error {
 		a.ID, a.Name, a.Kind, a.Icon, a.Currency, a.OpeningBalanceMinor, n64(a.LimitMinor), nint(a.StatementCloseDay), nint(a.PaymentDueDay), a.Memo)
 	return err
 }
+
+// insertTag stores a new tag with its amount history (ADR 0030), all or nothing.
 func (b *Book) insertTag(t Tag) error {
-	_, err := b.exec(`INSERT INTO tags(user_id,id,name,limit_minor,cycle,cycle_every,cycle_start,cycle_end,currency,memo,tag_group,count_transfers) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
-		t.ID, t.Name, n64(t.LimitMinor), t.Cycle, t.CycleEvery, t.CycleStart, t.CycleEnd, t.Currency, t.Memo, t.Group, b2i(t.CountTransfers))
-	return err
+	tx, err := b.s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT INTO tags(user_id,id,name,limit_minor,cycle,cycle_every,cycle_start,cycle_end,currency,memo,tag_group,count_transfers) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+		b.uid, t.ID, t.Name, n64(t.LimitMinor), t.Cycle, t.CycleEvery, t.CycleStart, t.CycleEnd, t.Currency, t.Memo, t.Group, b2i(t.CountTransfers)); err != nil {
+		return err
+	}
+	if err := saveBudgetAmounts(tx, b.uid, t); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 func (b *Book) insertReserve(r Reserve) error {
 	_, err := b.exec(`INSERT INTO reserves(user_id,id,name,currency,target_minor,target_date) VALUES(?,?,?,?,?,?)`,
@@ -953,9 +969,22 @@ func (b *Book) updateAccount(a Account) error {
 	}
 	return b.reload()
 }
+
+// updateTag replaces a tag and its amount history (ADR 0030), all or nothing.
 func (b *Book) updateTag(t Tag) error {
-	if _, err := b.s.db.Exec(`UPDATE tags SET name=?,limit_minor=?,cycle=?,cycle_every=?,cycle_start=?,cycle_end=?,currency=?,memo=?,tag_group=?,count_transfers=? WHERE user_id=? AND id=?`,
+	tx, err := b.s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`UPDATE tags SET name=?,limit_minor=?,cycle=?,cycle_every=?,cycle_start=?,cycle_end=?,currency=?,memo=?,tag_group=?,count_transfers=? WHERE user_id=? AND id=?`,
 		t.Name, n64(t.LimitMinor), t.Cycle, t.CycleEvery, t.CycleStart, t.CycleEnd, t.Currency, t.Memo, t.Group, b2i(t.CountTransfers), b.uid, t.ID); err != nil {
+		return err
+	}
+	if err := saveBudgetAmounts(tx, b.uid, t); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
 		return err
 	}
 	return b.reload()

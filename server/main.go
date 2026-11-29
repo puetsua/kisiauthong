@@ -83,21 +83,10 @@ func stateView(d *Data, today string, curOrder []string) map[string]interface{} 
 		if t.Group != "" {
 			m["group"] = t.Group // orders it in tag pickers (ADR 0028)
 		}
-		if t.LimitMinor != nil {
-			start, end := BudgetPeriod(t, today)
-			spent := d.BudgetSpent(t.ID, start, end, today)
-			m["limitMinor"] = *t.LimitMinor
-			m["cycle"] = t.Cycle
-			m["cycleEvery"] = max(t.CycleEvery, 1)
-			m["cycleStart"] = t.CycleStart
-			m["cycleEnd"] = t.CycleEnd
-			m["periodStart"] = start
-			m["periodEnd"] = end
-			m["spentMinor"] = spent
-			if t.CountTransfers {
-				m["countTransfers"] = true // ADR 0029
+		if t.LimitMinor != nil { // the current period, with the amount in effect for it (ADR 0030)
+			for k, v := range budgetFields(d, t, today, today) {
+				m[k] = v
 			}
-			m["remainingMinor"] = *t.LimitMinor - spent
 		}
 		tags = append(tags, m)
 	}
@@ -316,7 +305,7 @@ func newMux(webDir string) *http.ServeMux {
 	mux.HandleFunc("/api/accounts", api(ScopeAccounts, handleCreateAccount))
 	mux.HandleFunc("/api/accounts/", api(ScopeAccounts, handleUpdateAccount))
 	mux.HandleFunc("/api/tags", api(ScopeTags, handleCreateTag))
-	mux.HandleFunc("/api/tags/", api(ScopeTags, handleUpdateTag))
+	mux.HandleFunc("/api/tags/", apiRW(ScopeTags, handleUpdateTag))
 	mux.HandleFunc("/api/tag-merges/", api(ScopeTags, handleTagMerge))
 	mux.HandleFunc("/api/reserves", api(ScopeReserves, handleCreateReserve))
 	mux.HandleFunc("/api/reserves/", api(ScopeReserves, handleReserve))
@@ -424,7 +413,7 @@ func handleCreateTag(w http.ResponseWriter, r *http.Request, b *Book) {
 		writeErr(w, 400, "name required")
 		return
 	}
-	if err := normalizeTag(&t); err != nil {
+	if err := b.prepareTag(&t, nil); err != nil {
 		writeErr(w, 400, err.Error())
 		return
 	}
@@ -445,6 +434,10 @@ func handleUpdateTag(w http.ResponseWriter, r *http.Request, b *Book) {
 		handleMergeTags(w, r, b, id)
 		return
 	}
+	if ok && action == "budget" && r.Method == http.MethodGet {
+		handleTagBudget(w, r, b, id)
+		return
+	}
 	if !ok || action != "" || r.Method != http.MethodPut {
 		writeErr(w, 404, "not found")
 		return
@@ -459,12 +452,13 @@ func handleUpdateTag(w http.ResponseWriter, r *http.Request, b *Book) {
 		writeErr(w, 400, "name required")
 		return
 	}
-	if err := normalizeTag(&t); err != nil {
-		writeErr(w, 400, err.Error())
+	prev := b.data.tagByID(t.ID)
+	if prev == nil {
+		writeErr(w, 404, "tag not found")
 		return
 	}
-	if b.data.tagByID(t.ID) == nil {
-		writeErr(w, 404, "tag not found")
+	if err := b.prepareTag(&t, prev); err != nil {
+		writeErr(w, 400, err.Error())
 		return
 	}
 	if err := b.updateTag(t); err != nil {
