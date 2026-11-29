@@ -346,6 +346,24 @@ func TestMergeCountTransfers(t *testing.T) {
 	if _, err := b.undoMerge(p.MergeID); err != nil || !ct(b, "t-lunch2") || ct(b, "t-lunch3") {
 		t.Fatalf("undo, chosen: %v %+v %+v", err, b.data.tagByID("t-lunch2"), b.data.tagByID("t-lunch3"))
 	}
+	p, err = b.mergeTags("t-lunch", MergeRequest{SourceIDs: []string{"t-lunch2", "t-lunch3"}, BudgetFrom: "t-lunch2"})
+	if err != nil || !p.Tag.CountTransfers || !ct(b, "t-lunch") {
+		t.Fatalf("chosen budget, switch on: %v %+v", err, b.data.tagByID("t-lunch"))
+	}
+	if _, err := b.undoMerge(p.MergeID); err != nil || ct(b, "t-lunch") || !ct(b, "t-lunch2") {
+		t.Fatalf("undo, chosen on: %v %+v %+v", err, b.data.tagByID("t-lunch"), b.data.tagByID("t-lunch2"))
+	}
+
+	// no budget kept: the switch goes with the budget, and undo puts back what was stored
+	b = mergeBook(t)
+	setCT(t, b, "t-lunch", true) // not reachable through the API (normalizeTag), stored as is here
+	p, err = b.mergeTags("t-lunch", MergeRequest{SourceIDs: []string{"t-lunch2", "t-lunch3"}, BudgetFrom: BudgetNone})
+	if err != nil || p.Budget.Outcome != "none" || ct(b, "t-lunch") {
+		t.Fatalf("none: %v %+v", err, b.data.tagByID("t-lunch"))
+	}
+	if _, err := b.undoMerge(p.MergeID); err != nil || !ct(b, "t-lunch") {
+		t.Fatalf("undo, none: %v %+v", err, b.data.tagByID("t-lunch"))
+	}
 }
 
 func TestMergeValidation(t *testing.T) {
