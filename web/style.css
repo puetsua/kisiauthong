@@ -630,6 +630,7 @@ dialog .amtadd label.amtf{margin:0;min-width:0}
 .amtrows li{display:grid;grid-template-columns:minmax(0,1fr) minmax(6.5em,9em) 32px;gap:8px;align-items:center;padding:5px 8px 5px 10px;border-bottom:1px solid var(--rule)}
 .amtrows li:last-child{border-bottom:0}
 .amtrows li.hd{position:sticky;top:0;z-index:1;background:var(--surface);color:var(--muted);font-size:.8rem;border-bottom:1px solid var(--line)}
+.amtrows li.hd span:nth-child(2){text-align:right;padding-right:8px} /* over the amounts, which align right */
 .amtrows li.cur{background:var(--accentsoft)}
 dialog .amtrows input{margin:0;padding:6px 8px;text-align:right;font-variant-numeric:tabular-nums}
 .xbtn{border:0;background:none;color:var(--muted);font-size:1rem;cursor:pointer;width:32px;height:32px;border-radius:6px}
