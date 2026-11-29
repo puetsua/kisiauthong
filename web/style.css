@@ -636,6 +636,9 @@ dialog .amtadd .amtf{display:block;font-size:.86rem;color:var(--muted);margin:0;
 .amtrows li.hd{position:sticky;top:0;z-index:1;background:var(--surface);color:var(--muted);font-size:.8rem;border-bottom:1px solid var(--line)}
 .amtrows li.hd span:nth-child(2){text-align:right;padding-right:8px} /* over the amounts, which align right */
 .amtrows li.cur{background:var(--accentsoft)}
+/* on a phone the amount column is narrower, so the month and the Current chip stay on one line (issue 157); on a very
+   narrow screen the chip still wraps rather than the row overflowing */
+@media (max-width:600px){.amtrows li{grid-template-columns:minmax(0,1fr) 5.5em 28px;gap:4px;padding:5px 4px 5px 8px}.amtrows .xbtn{width:28px}.amtrows .chip{padding:0 5px}.amtrows li.hd span:nth-child(2){justify-self:end;white-space:nowrap}}
 dialog .amtrows input{margin:0;padding:6px 8px;text-align:right;font-variant-numeric:tabular-nums}
 .xbtn{border:0;background:none;color:var(--muted);font-size:1rem;cursor:pointer;width:32px;height:32px;border-radius:6px}
 .xbtn:hover:not(:disabled){background:var(--hover);color:var(--ink)}
