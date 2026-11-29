@@ -2379,14 +2379,25 @@ test("budget amounts (ADR 0030): the entry in effect for a month, and setting on
 // fake form controls for the budget dialog: they keep their value and their listeners
 const control = (value = "") => { const c = { value, listeners: {}, focus: () => {} }; c.addEventListener = (type, fn) => { (c.listeners[type] = c.listeners[type] || []).push(fn); }; return c; };
 const fire = (c, type, ev) => c.listeners[type].forEach((fn) => fn(ev || { key: "", preventDefault: () => {}, target: c }));
-later.push(["budget dialog (ADR 0030): the amount by month, adding and removing an entry, Limit as this month's entry", async () => {
-  const d = t.state.data, was = d.tags, form = $el("#dialogForm"), realApi = sandbox.api, realLoad = sandbox.load, sent = [];
+later.push(["budget dialog (ADR 0030): one summary line; Manage opens the amount by month to add, edit and remove", async () => {
+  const d = t.state.data, was = d.tags, form = $el("#dialogForm"), sub = $el("#subDialog"), realApi = sandbox.api, realLoad = sandbox.load, sent = [];
   const living = { id: "b1", name: "生活費", currency: "TWD", limitMinor: 1000000, cycle: "monthly", cycleEvery: 1, spentMinor: 0, remainingMinor: 1000000, periodStart: "2026-11-01", periodEnd: "2026-11-30",
     amounts: [{ from: "2026-09", amountMinor: 600000 }, { from: "2026-10", amountMinor: 1000000 }] };
-  const els = () => ({ role: control("budget"), preset: control("monthly:1"), unit: control("monthly"), limit: control("10000"), limitCur: control("TWD"), amtFrom: control(), amtValue: control(),
+  const els = (name = "生活費") => ({ role: control("budget"), name: control(name), preset: control("monthly:1"), unit: control("monthly"), limit: control("10000"), limitCur: control("TWD"),
     rangeStart: control(), rangeEnd: control(), every: control("1"), anchor: control() });
-  const fresh = () => { ["#amtAdd", "#amtList"].forEach((k) => { $el(k).listeners = {}; }); form.listeners = {}; form.elements = els(); return form.elements; };
-  const list = () => strip($el("#amtList").innerHTML);
+  // the stacked dialog: open while shown, its close listeners run on close
+  sub.showModal = () => { sub.open = true; };
+  sub.close = () => { sub.open = false; (sub.listeners.close || []).splice(0).forEach((fn) => fn()); };
+  const fresh = (name) => {
+    ["#amtSum", "#amtAdd", "#amtRows", "#amtValue", "#amtDone"].forEach((k) => { $el(k).listeners = {}; });
+    sub.listeners = {}; sub.open = false; form.listeners = {}; form.elements = els(name); $el("#amtFrom").value = ""; $el("#amtValue").value = "";
+    return form.elements;
+  };
+  const summary = () => strip($el("#amtSum").innerHTML), rows = () => strip($el("#amtRows").innerHTML), subBody = () => strip($el("#subDialogBody").innerHTML);
+  const manage = () => fire($el("#amtSum"), "click", { target: { closest: (sel) => (sel === "#amtManage" ? {} : null) } });
+  const add = (from, v) => { $el("#amtFrom").value = from; $el("#amtValue").value = v; fire($el("#amtAdd"), "click"); };
+  const del = (from) => fire($el("#amtRows"), "click", { target: { closest: () => ({ dataset: { amtDel: from } }) } });
+  const edit = (from, v) => fire($el("#amtRows"), "change", { target: { dataset: { amtEdit: from }, value: v } });
   sandbox.api = (path, opts) => { sent.push([opts && opts.method, path, opts && JSON.parse(opts.body)]); return Promise.resolve({}); };
   sandbox.load = () => Promise.resolve();
   sandbox.FormData = function (f) { return new Map(Object.entries(f.fields)); };
@@ -2394,70 +2405,100 @@ later.push(["budget dialog (ADR 0030): the amount by month, adding and removing 
     d.tags = [living, { id: "b2", name: "Coffee", currency: "TWD", limitMinor: 50000, cycle: "weekly", cycleEvery: 1, periodStart: "2026-11-16", periodEnd: "2026-11-22" }];
     let el = fresh();
     t.openTagDialog(null, "b1");
-    // the add row: a labelled month field starting at next month (YYYY-MM where it is plain text), a labelled amount with a placeholder
-    assert.match(strip($el("#dialogBody").innerHTML), new RegExp(/<fieldset class="amounts wide f-budget f-monthly"><legend>Amount by month<\/legend><ul class="amtlist" id="amtList"><\/ul><div class="amtadd">/.source
-      + /<label class="amtf"><span>From month<\/span><input type="month" name="amtFrom" id="amtFrom" placeholder="YYYY-MM" value="2026-12"><\/label>/.source
-      + /<label class="amtf"><span>Amount<\/span><input type="number" name="amtValue" id="amtValue" step="any" min="0.01" placeholder="Amount"><\/label>/.source
-      + /<button type="button" class="smallbtn" id="amtAdd">Add<\/button><\/div><\/fieldset>/.source));
-    assert.strictEqual(list(), '<li><span>From September 2026</span><b>TWD 6,000</b><button type="button" class="smallbtn" data-amt-del="2026-09" aria-label="Remove September 2026">Remove</button></li>'
-      + '<li><span>From October 2026</span><b>TWD 10,000</b><button type="button" class="smallbtn" data-amt-del="2026-10" aria-label="Remove October 2026">Remove</button></li>');
-    // add December 12,000: the list grows, this month's Limit stays 10,000
-    el.amtFrom.value = "2026-12"; el.amtValue.value = "12000";
-    fire($el("#amtAdd"), "click");
-    assert.match(list(), /From October 2026<\/span><b>TWD 10,000<\/b>.*From December 2026<\/span><b>TWD 12,000<\/b>/);
+    // the form has one line for the history, not the list
+    assert.match(strip($el("#dialogBody").innerHTML), /<div class="amtsum wide f-budget f-monthly" id="amtSum"><\/div>/);
+    assert.doesNotMatch(strip($el("#dialogBody").innerHTML), /amtlist|amtRows|<fieldset class="amounts/);
+    assert.strictEqual(summary(), '<span class="t">1 amount change(s)<small>Latest: from October 2026, TWD 10,000 (before: TWD 6,000)</small></span>'
+      + '<button type="button" class="smallbtn" id="amtManage" aria-haspopup="dialog">Manage</button>');
+    // Manage: the add row (a labelled month field starting at next month, a labelled amount), then the list newest first
+    manage();
+    assert.strictEqual(sub.open, true);
+    assert.strictEqual($el("#subDialogTitle").textContent, "生活費: amount by month");
+    assert.match(subBody(), /^<div class="amtadd"><label class="amtf"><span>From month<\/span><input type="month" id="amtFrom" placeholder="YYYY-MM" value="2026-12"><\/label>/);
+    assert.match(subBody(), /<label class="amtf"><span>Amount<\/span><input type="number" id="amtValue" step="any" min="0.01" placeholder="Amount"><\/label><button type="button" class="smallbtn" id="amtAdd">Add<\/button><\/div><div class="amtscroll"><ul class="amtrows" id="amtRows">/);
+    assert.match(subBody(), /<div class="subfoot"><button type="button" class="primarybtn" id="amtDone">Done<\/button><\/div>$/);
+    assert.strictEqual(rows(), '<li class="hd" aria-hidden="true"><span>From month</span><span>Amount (TWD)</span><span></span></li>'
+      + '<li class="cur"><span>From October 2026 <span class="chip">Current</span></span><input type="number" step="any" min="0.01" data-amt-edit="2026-10" value="10000" aria-label="Amount from October 2026"><button type="button" class="xbtn" data-amt-del="2026-10" aria-label="Remove October 2026">✕</button></li>'
+      + '<li><span>From September 2026</span><input type="number" step="any" min="0.01" data-amt-edit="2026-09" value="6000" aria-label="Amount from September 2026"><button type="button" class="xbtn" data-amt-del="2026-09" aria-label="Remove September 2026">✕</button></li>');
+    // add December 12,000: first in the list; this month's Limit stays 10,000; the summary follows
+    add("2026-12", "12000");
+    assert.match(rows(), /<\/li><li><span>From December 2026<\/span><input[^>]* value="12000"[^>]*>.*From October 2026 <span class="chip">Current/);
     assert.strictEqual(el.limit.value, "10000");
-    assert.strictEqual(el.amtValue.value, "", "the amount is cleared for the next one");
+    assert.strictEqual($el("#amtValue").value, "", "the amount is cleared for the next one");
+    assert.match(summary(), /2 amount change\(s\)<small>Latest: from December 2026, TWD 12,000 \(before: TWD 10,000\)/);
+    // edit October in place: 9,000 is this month's amount; a cleared amount changes nothing
+    edit("2026-10", "9000");
+    assert.strictEqual(el.limit.value, "9000");
+    edit("2026-10", "0");
+    assert.match(rows(), /data-amt-edit="2026-10" value="9000"/);
     // remove October: November falls back to September's 6,000, and Limit says so
-    fire($el("#amtList"), "click", { target: { closest: () => ({ dataset: { amtDel: "2026-10" } }) } });
-    assert.doesNotMatch(list(), /October/);
+    del("2026-10");
+    assert.doesNotMatch(rows(), /October/);
     assert.strictEqual(el.limit.value, "6000");
     // Limit is this month's entry: 8,000 adds November, September stays
     el.limit.value = "8000"; fire(el.limit, "change");
-    assert.match(list(), /From September 2026<\/span><b>TWD 6,000<\/b>.*From November 2026<\/span><b>TWD 8,000<\/b>.*From December 2026/);
-    // typed where the month field is plain text (Safari on macOS): "2027-3" is March 2027
-    el.amtFrom.value = "2027-3"; el.amtValue.value = "13000";
-    fire($el("#amtAdd"), "click");
-    assert.match(list(), /From March 2027<\/span><b>TWD 13,000<\/b>/);
-    fire($el("#amtList"), "click", { target: { closest: () => ({ dataset: { amtDel: "2027-03" } }) } });
-    // a month and an amount are both needed
-    el.amtFrom.value = ""; el.amtValue.value = "5";
-    fire($el("#amtAdd"), "click");
-    assert.strictEqual((list().match(/<li>/g) || []).length, 3);
+    assert.match(rows(), /From December 2026.*From November 2026 <span class="chip">Current<\/span><\/span><input[^>]* value="8000".*From September 2026<\/span><input[^>]* value="6000"/);
+    // typed where the month field is plain text (Safari on macOS): "2027-3" is March 2027; a month and an amount are both needed
+    add("2027-3", "13000");
+    assert.match(rows(), /From March 2027/);
+    del("2027-03");
+    add("", "5");
+    assert.strictEqual((rows().match(/<li(?! class="hd")/g) || []).length, 3);
+    // Done closes it; the focus goes back to Manage
+    fire($el("#amtDone"), "click");
+    assert.strictEqual(sub.open, false);
     // saved: the whole list goes with Limit as this month's amount
     form.fields = { role: "budget", name: "生活費", group: "", memo: "", limit: "8000", limitCur: "TWD", preset: "monthly:1", anchor: "" };
     await form.listeners.submit[0]({ preventDefault: () => {}, target: form });
     const [method, path, body] = sent[sent.length - 1];
     assert.deepStrictEqual([method, path, body.limitMinor, body.cycle], ["PUT", "/api/tags/b1", 800000, "monthly"]);
     assert.deepStrictEqual(body.amounts, [{ from: "2026-09", amountMinor: 600000 }, { from: "2026-11", amountMinor: 800000 }, { from: "2026-12", amountMinor: 1200000 }]);
-    // the last entry cannot be removed
+    // one entry: the line is the heading alone, and that entry cannot be removed
     d.tags[0] = { ...living, amounts: [{ from: "2026-09", amountMinor: 600000 }] };
     el = fresh();
     t.openTagDialog(null, "b1");
-    assert.match(list(), /data-amt-del="2026-09" disabled/);
-    fire($el("#amtList"), "click", { target: { closest: () => ({ dataset: { amtDel: "2026-09" } }) } });
-    assert.match(list(), /From September 2026/, "still there");
+    assert.strictEqual(summary(), '<span class="t">Amount by month</span><button type="button" class="smallbtn" id="amtManage" aria-haspopup="dialog">Manage</button>');
+    manage();
+    assert.match(rows(), /data-amt-del="2026-09" disabled/);
+    del("2026-09");
+    assert.match(rows(), /From September 2026/, "still there");
     // a weekly budget has no history: nothing is sent for it
-    el = fresh(); el.preset.value = "weekly:1"; el.unit.value = "weekly";
+    el = fresh("Coffee"); el.preset.value = "weekly:1"; el.unit.value = "weekly";
     t.openTagDialog(null, "b2");
-    assert.strictEqual(list(), "");
     form.fields = { role: "budget", name: "Coffee", group: "", memo: "", limit: "500", limitCur: "TWD", preset: "weekly:1", anchor: "" };
     await form.listeners.submit[0]({ preventDefault: () => {}, target: form });
     assert.strictEqual(sent[sent.length - 1][2].amounts, undefined);
-    // a new monthly budget with no entries: the server starts the history from Limit
-    el = fresh(); el.catId = control("");
+    // a new monthly budget without Manage: the server starts the history from Limit
+    el = fresh("[TEST] New"); el.catId = control("");
     t.openTagDialog("budget");
     form.fields = { role: "budget", catId: "", name: "[TEST] New", group: "", memo: "", limit: "3000", limitCur: "TWD", preset: "monthly:1", anchor: "" };
     await form.listeners.submit[0]({ preventDefault: () => {}, target: form });
     assert.deepStrictEqual([sent[sent.length - 1][1], sent[sent.length - 1][2].amounts], ["/api/tags", undefined]);
+    // a new monthly budget with a past month: Limit is this month's entry, September 6,000 before it
+    el = fresh("[TEST] New"); el.catId = control("");
+    t.openTagDialog("budget");
+    assert.strictEqual(summary(), '<span class="t">Amount by month</span><button type="button" class="smallbtn" id="amtManage" aria-haspopup="dialog">Manage</button>');
+    manage();
+    assert.match(rows(), /From November 2026 <span class="chip">Current<\/span><\/span><input[^>]* value="10000"/, "Limit is the first entry");
+    add("2026-09", "6000");
+    assert.match(summary(), /1 amount change\(s\)<small>Latest: from November 2026, TWD 10,000 \(before: TWD 6,000\)/);
+    form.fields = { role: "budget", catId: "", name: "[TEST] New", group: "", memo: "", limit: "10000", limitCur: "TWD", preset: "monthly:1", anchor: "" };
+    await form.listeners.submit[0]({ preventDefault: () => {}, target: form });
+    assert.deepStrictEqual([sent[sent.length - 1][0], sent[sent.length - 1][1], sent[sent.length - 1][2].amounts],
+      ["POST", "/api/tags", [{ from: "2026-09", amountMinor: 600000 }, { from: "2026-11", amountMinor: 1000000 }]]);
     // zh-TW
     t.setLang("zh-TW");
     d.tags[0] = living; fresh();
     t.openTagDialog(null, "b1");
-    assert.match(strip($el("#dialogBody").innerHTML), /<legend>各月金額<\/legend>/);
-    assert.match(strip($el("#dialogBody").innerHTML), /<label class="amtf"><span>起始月份<\/span><input type="month"[^>]* value="2026-12"><\/label><label class="amtf"><span>金額<\/span><input type="number"[^>]* placeholder="金額"><\/label>/);
-    assert.match(list(), /<span>2026年9月起<\/span><b>TWD 6,000<\/b><button type="button" class="smallbtn" data-amt-del="2026-09" aria-label="移除2026年9月">移除<\/button>/);
+    assert.match(summary(), /^<span class="t">金額調整 1 次<small>最近：2026年10月起 TWD 10,000（之前 TWD 6,000）<\/small><\/span><button[^>]*>管理<\/button>$/);
+    manage();
+    assert.strictEqual($el("#subDialogTitle").textContent, "生活費的各月金額");
+    assert.match(subBody(), /<span>起始月份<\/span><input type="month"[^>]* value="2026-12"><\/label><label class="amtf"><span>金額<\/span><input type="number"[^>]* placeholder="金額"><\/label><button[^>]*>加入<\/button>/);
+    assert.match(rows(), /<span>起始月份<\/span><span>金額 \(TWD\)<\/span>.*<span>2026年10月起 <span class="chip">目前<\/span><\/span><input[^>]* aria-label="2026年10月起的金額"><button[^>]* aria-label="移除2026年10月">✕<\/button>/);
+    assert.match(subBody(), />完成<\/button><\/div>$/);
   } finally {
     t.setLang("en"); sandbox.api = realApi; sandbox.load = realLoad; delete sandbox.FormData; delete form.fields; delete form.elements; d.tags = was;
+    delete sub.showModal; delete sub.close; sub.open = false;
   }
 }]);
 later.push(["budget page (ADR 0030): the card follows the month shown, with that month's amount from the server", async () => {

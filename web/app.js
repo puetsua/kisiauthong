@@ -1452,9 +1452,32 @@ function amountFor(list, month) {
 // the list with month set to minor (added, or replacing that month's entry), sorted by month
 const setAmountFrom = (list, month, minor) => list.filter((a) => a.from !== month).concat([{ from: month, amountMinor: minor }]).sort((a, b) => a.from.localeCompare(b.from));
 const monthLabel = (from) => periodLabel({ mode: "month", start: from + "-01" });
-// the list in the dialog: one row per entry; the last one left cannot be removed
-const amountRowsHTML = (list, cur) => list.map((a) => `<li><span>${esc(__("From {month}", { month: monthLabel(a.from) }))}</span><b>${fmt(a.amountMinor, cur)}</b>`
-  + `<button type="button" class="smallbtn" data-amt-del="${esc(a.from)}"${list.length < 2 ? " disabled" : ""} aria-label="${esc(__("Remove {month}", { month: monthLabel(a.from) }))}">${esc(__("Remove"))}</button></li>`).join("");
+// The budget form keeps one line for the history, so it does not grow with it: how many times the amount changed and
+// the latest change, or just the heading while there is no change; Manage opens the list (option A of the #151 mockups).
+function amountSummaryHTML(list, cur) {
+  const n = list.length - 1, last = list[list.length - 1], prev = list[list.length - 2];
+  const text = n > 0 ? `${esc(__("{n} amount change(s)", { n }))}<small>${esc(__("Latest: from {month}, {amount} (before: {prev})", { month: monthLabel(last.from), amount: fmt(last.amountMinor, cur), prev: fmt(prev.amountMinor, cur) }))}</small>`
+    : esc(__("Amount by month"));
+  return `<span class="t">${text}</span><button type="button" class="smallbtn" id="amtManage" aria-haspopup="dialog">${esc(__("Manage"))}</button>`;
+}
+// The Manage dialog's list, newest first: the month, its amount to edit in place, and remove (not on the last one
+// left). curKey marks the entry in effect for the current period.
+function amountRowsHTML(list, cur, curKey) {
+  const now = list.filter((a) => a.from <= curKey).pop() || list[0];
+  const rows = list.slice().reverse().map((a) => {
+    const m = monthLabel(a.from), on = a === now;
+    return `<li${on ? ' class="cur"' : ""}><span>${esc(__("From {month}", { month: m }))}${on ? ` <span class="chip">${esc(__("Current"))}</span>` : ""}</span>`
+      + `<input type="number" step="any" min="0.01" data-amt-edit="${esc(a.from)}" value="${decimal(a.amountMinor, cur)}" aria-label="${esc(__("Amount from {month}", { month: m }))}">`
+      + `<button type="button" class="xbtn" data-amt-del="${esc(a.from)}"${list.length < 2 ? " disabled" : ""} aria-label="${esc(__("Remove {month}", { month: m }))}">✕</button></li>`;
+  }).join("");
+  return `<li class="hd" aria-hidden="true"><span>${esc(__("From month"))}</span><span>${esc(__("Amount"))} (${esc(cur)})</span><span></span></li>${rows}`;
+}
+// a small dialog stacked above the form's dialog (#subDialog): Esc and ✕ close it alone
+function openSubDialog(title, html) {
+  $("#subDialogTitle").textContent = title;
+  $("#subDialogBody").innerHTML = html;
+  $("#subDialog").showModal();
+}
 // On a budget's page the card follows the period shown: the budget's period holding that period's last day (today for
 // the current one), with the amount in effect then. The server works out other periods (GET /api/tags/{id}/budget),
 // fetched once per load of the books and drawn when it answers.
@@ -3135,13 +3158,8 @@ function openTagDialog(kind, editId) {
       + `<datalist id="tagGroupList">${tagGroupNames().map((g) => `<option value="${esc(g)}"></option>`).join("")}</datalist>`, "f-name") +
     moneyField(N_("Limit"), "limit", t && t.limitMinor, cur, "f-budget") +
     field(N_("Period"), `<select name="preset">${presetOpts}</select>`, "f-budget") +
-    // a monthly budget's amount by month (ADR 0030); Limit is this period's entry
-    `<fieldset class="amounts wide f-budget f-monthly"><legend>${esc(__("Amount by month"))}</legend><ul class="amtlist" id="amtList"></ul>`
-      // labelled fields: an empty month input shows only dashes; where there is no month picker (Safari on macOS) it
-      // is a text field, so the placeholder gives the format. The month starts as the one after this period's.
-      + `<div class="amtadd"><label class="amtf"><span>${esc(__("From month"))}</span><input type="month" name="amtFrom" id="amtFrom" placeholder="YYYY-MM" value="${nextMonth(amtKey)}"></label>`
-      + `<label class="amtf"><span>${esc(__("Amount"))}</span><input type="number" name="amtValue" id="amtValue" step="any" min="0.01" placeholder="${esc(__("Amount"))}"></label>`
-      + `<button type="button" class="smallbtn" id="amtAdd">${esc(__("Add"))}</button></div></fieldset>` +
+    // a monthly budget's amount by month (ADR 0030): one summary line; Manage opens the list. Limit is this period's entry.
+    `<div class="amtsum wide f-budget f-monthly" id="amtSum"></div>` +
     field(N_("Every"), `<span class="moneyrow"><input name="every" type="number" min="1" max="99" value="${every}"><select name="unit">${enumOptions(CYCLE_UNIT_L, Object.keys(CYCLE_UNIT_L), cyc === "range" ? "monthly" : cyc)}</select></span>`, "f-budget f-custom") +
     field(N_("First period starts"), `<input name="anchor" type="date" value="${t && cyc !== "range" ? esc(t.cycleStart || "") : ""}">`, "f-budget f-anchor") +
     field(N_("From"), `<input name="rangeStart" type="date" value="${t && cyc === "range" ? esc(t.cycleStart || "") : ""}">`, "f-budget f-range") +
@@ -3156,25 +3174,55 @@ function openTagDialog(kind, editId) {
   let amtCur = cur;
   const curKey = amtKey;
   const monthly = () => el.role.value === "budget" && (/^monthly:/.test(el.preset.value) || (el.preset.value === "custom" && el.unit.value === "monthly"));
-  const drawAmts = () => { $("#amtList").innerHTML = amountRowsHTML(amts, amtCur); };
+  // the summary line in the form, and the Manage dialog's rows while it is open
+  const drawAmts = () => {
+    $("#amtSum").innerHTML = amountSummaryHTML(amts, amtCur);
+    if ($("#subDialog").open) $("#amtRows").innerHTML = amountRowsHTML(amts, amtCur, curKey);
+  };
   // the list changed: Limit shows this period's amount
   const amtsChanged = () => { if (amts.length) el.limit.value = decimal(amountFor(amts, curKey), amtCur); drawAmts(); };
-  $("#amtAdd").addEventListener("click", () => {
-    const from = normMonth(el.amtFrom.value), v = el.amtValue.value;
-    if (!from || !(parseFloat(v) > 0)) { msg(__("Choose a month and an amount."), "error"); return; }
-    // the first change of a new list keeps what Limit says for this period
-    if (!amts.length && parseFloat(el.limit.value) > 0) amts = [{ from: curKey, amountMinor: toMinor(el.limit.value, amtCur) }];
-    amts = setAmountFrom(amts, from, toMinor(v, amtCur));
-    el.amtValue.value = "";
-    amtsChanged();
-  });
-  el.amtValue.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#amtAdd").click(); } }); // adds, not saves
-  $("#amtList").addEventListener("click", (e) => {
-    const b = e.target.closest && e.target.closest("[data-amt-del]");
-    if (!b || amts.length < 2) return;
-    amts = amts.filter((a) => a.from !== b.dataset.amtDel);
-    amtsChanged();
-  });
+  // A new list starts from what Limit says for this period, so a first change (a new budget's past months too)
+  // keeps it.
+  const seedAmts = () => { if (!amts.length && parseFloat(el.limit.value) > 0) amts = [{ from: curKey, amountMinor: toMinor(el.limit.value, amtCur) }]; };
+  // Manage: add a month (any month, past ones too), change an amount in place, remove one. The changes go into the form
+  // at once, and are saved with it.
+  const openAmts = () => {
+    seedAmts();
+    // labelled fields: an empty month input shows only dashes; where there is no month picker (Safari on macOS) it is a
+    // text field, so the placeholder gives the format. The month starts as the one after this period's.
+    openSubDialog(__("{name}: amount by month", { name: (el.name && el.name.value.trim()) || __("Budget") }),
+      `<div class="amtadd"><label class="amtf"><span>${esc(__("From month"))}</span><input type="month" id="amtFrom" placeholder="YYYY-MM" value="${nextMonth(curKey)}"></label>`
+      + `<label class="amtf"><span>${esc(__("Amount"))}</span><input type="number" id="amtValue" step="any" min="0.01" placeholder="${esc(__("Amount"))}"></label>`
+      + `<button type="button" class="smallbtn" id="amtAdd">${esc(__("Add"))}</button></div>`
+      + `<div class="amtscroll"><ul class="amtrows" id="amtRows"></ul></div>`
+      + `<div class="subfoot"><button type="button" class="primarybtn" id="amtDone">${esc(__("Done"))}</button></div>`);
+    drawAmts(); // the list, now that the dialog is open
+    const add = () => {
+      const from = normMonth($("#amtFrom").value), v = $("#amtValue").value;
+      if (!from || !(parseFloat(v) > 0)) { msg(__("Choose a month and an amount."), "error"); return; }
+      seedAmts();
+      amts = setAmountFrom(amts, from, toMinor(v, amtCur));
+      $("#amtValue").value = "";
+      amtsChanged();
+    };
+    $("#amtAdd").addEventListener("click", add);
+    $("#amtValue").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }); // adds, not saves
+    $("#amtRows").addEventListener("click", (e) => {
+      const b = e.target.closest && e.target.closest("[data-amt-del]");
+      if (!b || amts.length < 2) return;
+      amts = amts.filter((a) => a.from !== b.dataset.amtDel);
+      amtsChanged();
+    });
+    $("#amtRows").addEventListener("change", (e) => {
+      const from = e.target.dataset && e.target.dataset.amtEdit;
+      if (!from) return;
+      if (parseFloat(e.target.value) > 0) amts = setAmountFrom(amts, from, toMinor(e.target.value, amtCur));
+      amtsChanged(); // a cleared or zero amount goes back to what it was
+    });
+    $("#amtDone").addEventListener("click", () => $("#subDialog").close());
+    $("#subDialog").addEventListener("close", () => { const b = document.getElementById("amtManage"); if (b) b.focus(); }, { once: true });
+  };
+  $("#amtSum").addEventListener("click", (e) => { if (e.target.closest && e.target.closest("#amtManage")) openAmts(); });
   // Limit is this period's amount: changing it changes this month's entry only
   el.limit.addEventListener("change", () => {
     const v = parseFloat(el.limit.value) > 0 ? toMinor(el.limit.value, amtCur) : 0;

@@ -75,13 +75,16 @@ one fixed-date budget per month (the category is split across tags).
     back.
 - **MCP.** `list_categories` takes an optional `date` and reports each
   budget for the period holding it. Monthly budgets list their `amounts`.
-- **Web.** The budget editor's Limit is the current period's amount. For
-  a monthly budget the editor lists the amount by month ("From {month}"
-  and its amount). The user can add an entry (month and amount) or
-  remove one. The last entry cannot be removed, and editing Limit changes
-  this month's entry in the list. On a budget's page, the budget card
-  follows the period shown: September shows September's budget against
-  September's amount.
+- **Web.** The budget editor's Limit is the current period's amount.
+  - For a monthly budget, the editor shows one line with the number of
+    changes and the latest one, so it does not grow with the history.
+  - Its Manage button opens a small dialog stacked above the editor. It
+    lists the amounts newest first and scrolls when long. The user can
+    add an entry (any month, past ones too, also for a new budget), edit
+    an amount in place, or remove one; the last entry cannot be removed.
+  - Editing Limit changes this month's entry.
+  - On a budget's page, the budget card follows the period shown:
+    September shows September's budget against September's amount.
 
 ## Consequences
 

@@ -612,20 +612,30 @@ dialog .amtfill input{height:44px}
 .totals{margin-bottom:22px}
 
 /* account icon picker */
-/* a monthly budget's amount by month (ADR 0030): one row per entry, then the month and amount to add */
-.amounts{grid-column:1/-1;border:0;padding:0;margin:14px 0 0;min-width:0}
-.amounts legend{font-size:.86rem;color:var(--muted);padding:0;margin-bottom:6px}
-.amtlist{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column;gap:6px}
-.amtlist li{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:.95rem}
-.amtlist li span{flex:1;min-width:0;color:var(--ink)}
-.amtlist li b{font-variant-numeric:tabular-nums;white-space:nowrap}
-/* wraps on a phone: the month gets a line of its own, so the year is not cut off */
+/* a monthly budget's amount by month (ADR 0030): one summary line in the budget form; Manage opens #subDialog with the
+   add row and the list, newest first, which scrolls past about six rows */
+.amtsum{grid-column:1/-1;display:flex;align-items:center;gap:10px;margin-top:12px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--soft);font-size:.9rem;color:var(--ink)}
+.amtsum .t{flex:1;min-width:0}.amtsum small{display:block;color:var(--muted)}
+.amtsum .smallbtn{flex:none}
+dialog.subdlg{width:min(560px,calc(100vw - 32px))}
 .amtadd{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
 dialog .amtadd label.amtf{margin:0;min-width:0}
 .amtadd label.amtf:first-child{flex:1 1 12em}
-@media (max-width:600px){.amtadd label.amtf:first-child{flex-basis:100%}}
 .amtadd label.amtf:nth-child(2){flex:1 1 7em}
 .amtadd .smallbtn{flex:none;min-height:42px}
+/* wraps on a phone: the month gets a line of its own, so the year is not cut off */
+@media (max-width:600px){.amtadd label.amtf:first-child{flex-basis:100%}}
+.amtscroll{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:12px}
+.amtrows{list-style:none;margin:0;padding:0;font-size:.92rem}
+.amtrows li{display:grid;grid-template-columns:minmax(0,1fr) minmax(6.5em,9em) 32px;gap:8px;align-items:center;padding:5px 8px 5px 10px;border-bottom:1px solid var(--rule)}
+.amtrows li:last-child{border-bottom:0}
+.amtrows li.hd{position:sticky;top:0;z-index:1;background:var(--surface);color:var(--muted);font-size:.8rem;border-bottom:1px solid var(--line)}
+.amtrows li.cur{background:var(--accentsoft)}
+dialog .amtrows input{margin:0;padding:6px 8px;text-align:right;font-variant-numeric:tabular-nums}
+.xbtn{border:0;background:none;color:var(--muted);font-size:1rem;cursor:pointer;width:32px;height:32px;border-radius:6px}
+.xbtn:hover:not(:disabled){background:var(--hover);color:var(--ink)}
+.xbtn:disabled{opacity:.35;cursor:default}
+.subfoot{display:flex;justify-content:flex-end;margin-top:14px}
 .iconpick{grid-column:1/-1;border:0;padding:0;margin:14px 0 0;display:flex;flex-wrap:wrap;gap:8px}
 .iconpick legend{font-size:.86rem;color:var(--muted);padding:0;margin-bottom:6px}
 dialog .iconpick label{margin:0;display:block;cursor:pointer}
