@@ -2431,12 +2431,13 @@ later.push(["budget dialog (ADR 0030): one summary line; Manage opens the amount
     assert.doesNotMatch(subBody(), /type="month"/);
     assert.match(subBody(), /<label class="amtf"><span>Amount<\/span><input type="number" id="amtValue" step="any" min="0.01" placeholder="Amount"><\/label><button type="button" class="smallbtn" id="amtAdd">Add<\/button><\/div><div class="amtscroll"><ul class="amtrows" id="amtRows">/);
     assert.match(subBody(), /<div class="subfoot"><button type="button" class="primarybtn" id="amtDone">Done<\/button><\/div>$/);
+    // the month short in the list, long in the labels (issue #157)
     assert.strictEqual(rows(), '<li class="hd" aria-hidden="true"><span>From month</span><span>Amount (TWD)</span><span></span></li>'
-      + '<li class="cur"><span>From October 2026 <span class="chip">Current</span></span><input type="number" step="any" min="0.01" data-amt-edit="2026-10" value="10000" aria-label="Amount from October 2026"><button type="button" class="xbtn" data-amt-del="2026-10" aria-label="Remove October 2026">✕</button></li>'
-      + '<li><span>From September 2026</span><input type="number" step="any" min="0.01" data-amt-edit="2026-09" value="6000" aria-label="Amount from September 2026"><button type="button" class="xbtn" data-amt-del="2026-09" aria-label="Remove September 2026">✕</button></li>');
+      + '<li class="cur"><span>From Oct 2026 <span class="chip">Current</span></span><input type="number" step="any" min="0.01" data-amt-edit="2026-10" value="10000" aria-label="Amount from October 2026"><button type="button" class="xbtn" data-amt-del="2026-10" aria-label="Remove October 2026">✕</button></li>'
+      + '<li><span>From Sep 2026</span><input type="number" step="any" min="0.01" data-amt-edit="2026-09" value="6000" aria-label="Amount from September 2026"><button type="button" class="xbtn" data-amt-del="2026-09" aria-label="Remove September 2026">✕</button></li>');
     // add December 12,000: first in the list; this month's Limit stays 10,000; the summary follows
     add("2026-12", "12000");
-    assert.match(rows(), /<\/li><li><span>From December 2026<\/span><input[^>]* value="12000"[^>]*>.*From October 2026 <span class="chip">Current/);
+    assert.match(rows(), /<\/li><li><span>From Dec 2026<\/span><input[^>]* value="12000"[^>]*>.*From Oct 2026 <span class="chip">Current/);
     assert.strictEqual(el.limit.value, "10000");
     assert.strictEqual($el("#amtValue").value, "", "the amount is cleared for the next one");
     assert.match(summary(), /2 amount change\(s\)<small>Latest: from December 2026, TWD 12,000 \(before: TWD 10,000\)/);
@@ -2447,14 +2448,14 @@ later.push(["budget dialog (ADR 0030): one summary line; Manage opens the amount
     assert.match(rows(), /data-amt-edit="2026-10" value="9000"/);
     // remove October: November falls back to September's 6,000, and Limit says so
     del("2026-10");
-    assert.doesNotMatch(rows(), /October/);
+    assert.doesNotMatch(rows(), /October|Oct 2026/);
     assert.strictEqual(el.limit.value, "6000");
     // Limit is this month's entry: 8,000 adds November, September stays
     el.limit.value = "8000"; fire(el.limit, "change");
-    assert.match(rows(), /From December 2026.*From November 2026 <span class="chip">Current<\/span><\/span><input[^>]* value="8000".*From September 2026<\/span><input[^>]* value="6000"/);
+    assert.match(rows(), /From Dec 2026.*From Nov 2026 <span class="chip">Current<\/span><\/span><input[^>]* value="8000".*From Sep 2026<\/span><input[^>]* value="6000"/);
     // March 2027 from the month list and the year; a year that is not one, or no amount, adds nothing
     add("2027-03", "13000");
-    assert.match(rows(), /From March 2027/);
+    assert.match(rows(), /From Mar 2027/);
     del("2027-03");
     add("27-03", "5");
     add("2027-04", "");
@@ -2476,7 +2477,7 @@ later.push(["budget dialog (ADR 0030): one summary line; Manage opens the amount
     manage();
     assert.match(rows(), /data-amt-del="2026-09" disabled/);
     del("2026-09");
-    assert.match(rows(), /From September 2026/, "still there");
+    assert.match(rows(), /From Sep 2026/, "still there");
     // a weekly budget has no history: nothing is sent for it
     el = fresh("Coffee"); el.preset.value = "weekly:1"; el.unit.value = "weekly";
     t.openTagDialog(null, "b2");
@@ -2494,7 +2495,7 @@ later.push(["budget dialog (ADR 0030): one summary line; Manage opens the amount
     t.openTagDialog("budget");
     assert.strictEqual(summary(), '<span class="t">Amount by month</span><button type="button" class="smallbtn" id="amtManage" aria-haspopup="dialog">Manage</button>');
     manage();
-    assert.match(rows(), /From November 2026 <span class="chip">Current<\/span><\/span><input[^>]* value="10000"/, "Limit is the first entry");
+    assert.match(rows(), /From Nov 2026 <span class="chip">Current<\/span><\/span><input[^>]* value="10000"/, "Limit is the first entry");
     add("2026-09", "6000");
     assert.match(summary(), /1 amount change\(s\)<small>Latest: from November 2026, TWD 10,000 \(before: TWD 6,000\)/);
     form.fields = { role: "budget", catId: "", name: "[TEST] New", group: "", memo: "", limit: "10000", limitCur: "TWD", preset: "monthly:1", anchor: "" };

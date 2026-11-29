@@ -1480,11 +1480,14 @@ function amountSummaryHTML(list, cur) {
 }
 // The Manage dialog's list, newest first: the month, its amount to edit in place, and remove (not on the last one
 // left). curKey marks the entry in effect for the current period.
+// The month shows short ("From Nov 2026"; zh-TW 2026年11月起 either way) so that on a phone it keeps the Current chip on
+// its line (issue #157); the labels for assistive technology keep the long month.
 function amountRowsHTML(list, cur, curKey) {
   const now = list.filter((a) => a.from <= curKey).pop() || list[0];
+  const short = (from) => { try { return new Intl.DateTimeFormat(LANG, { year: "numeric", month: "short" }).format(parseDay(from + "-01")); } catch (e) { return from; } };
   const rows = list.slice().reverse().map((a) => {
     const m = monthLabel(a.from), on = a === now;
-    return `<li${on ? ' class="cur"' : ""}><span>${esc(__("From {month}", { month: m }))}${on ? ` <span class="chip">${esc(__("Current"))}</span>` : ""}</span>`
+    return `<li${on ? ' class="cur"' : ""}><span>${esc(__("From {month}", { month: short(a.from) }))}${on ? ` <span class="chip">${esc(__("Current"))}</span>` : ""}</span>`
       + `<input type="number" step="any" min="0.01" data-amt-edit="${esc(a.from)}" value="${decimal(a.amountMinor, cur)}" aria-label="${esc(__("Amount from {month}", { month: m }))}">`
       + `<button type="button" class="xbtn" data-amt-del="${esc(a.from)}"${list.length < 2 ? " disabled" : ""} aria-label="${esc(__("Remove {month}", { month: m }))}">✕</button></li>`;
   }).join("");

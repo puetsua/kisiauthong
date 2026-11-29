@@ -340,8 +340,12 @@ Check every UI change at 390×844 and 360 wide as well as on desktop.
     adds rather than saves.
   - Below, the list newest first (`.amtrows` in `.amtscroll`, which scrolls
     past about six rows under a sticky heading): "From {month}" ({month}起,
-    with a Current chip on the entry in effect now), its amount in an input
-    to edit in place, and ✕ (disabled on the last entry). Done closes it.
+    with a Current chip on the entry in effect now; the month short, "From
+    Nov 2026", while the labels for screen readers keep it long), its amount
+    in an input to edit in place, and ✕ (disabled on the last entry). On a
+    phone the amount column is narrower so the month and Current stay on one
+    line (issue #157); only a very narrow screen wraps the chip. Done closes
+    it.
   - Changes go into the form at once and are saved with it. Limit is the
     current period's entry: editing it changes that month's row, and adding,
     editing or removing a row updates Limit. Other periods have no history.
