@@ -332,11 +332,12 @@ Check every UI change at 390×844 and 360 wide as well as on desktop.
   - The dialog has From month (起始月份, starting at the month after the
     current period's; any month, past ones too, also for a new budget) and
     Amount (金額, also its placeholder) as labelled fields with Add
-    (`.amtadd`; on a phone the month has a line of its own, so the year is
-    not cut off). An empty month input shows only dashes; where there is no
-    month picker (Safari on macOS) it is a text field with the placeholder
-    YYYY-MM that also takes "2026-9". Enter in the amount adds rather than
-    saves.
+    (`.amtadd`; on a phone the month has a line of its own). From month is
+    a month list and a year field (`monthFieldHTML`, `.monthpick`) in the UI
+    language and its order: 2026 · 12月 in zh-TW, December · 2026 in English
+    (issue #156). Never a native `<input type="month">`: browsers draw it in
+    their own language, and Safari on macOS has none. Enter in the amount
+    adds rather than saves.
   - Below, the list newest first (`.amtrows` in `.amtscroll`, which scrolls
     past about six rows under a sticky heading): "From {month}" ({month}起,
     with a Current chip on the entry in effect now), its amount in an input

@@ -1441,7 +1441,7 @@ function budgetCard(t) {
    resolves them; the budget dialog edits the list. */
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const hasAmountHistory = (cycle) => !cycle || cycle === "monthly";
-// a typed month as YYYY-MM ("2026-9" too, where the field is plain text), or "" when it is not one
+// a month as YYYY-MM ("2026-9" too), or "" when it is not one
 const normMonth = (s) => { const m = /^\s*(\d{4})-(\d{1,2})\s*$/.exec(s || ""), v = m ? `${m[1]}-${m[2].padStart(2, "0")}` : ""; return MONTH_RE.test(v) ? v : ""; };
 const nextMonth = (month) => { const [y, m] = month.split("-").map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`; };
 function amountFor(list, month) {
@@ -1452,6 +1452,24 @@ function amountFor(list, month) {
 // the list with month set to minor (added, or replacing that month's entry), sorted by month
 const setAmountFrom = (list, month, minor) => list.filter((a) => a.from !== month).concat([{ from: month, amountMinor: minor }]).sort((a, b) => a.from.localeCompare(b.from));
 const monthLabel = (from) => periodLabel({ mode: "month", start: from + "-01" });
+// A month field in the UI language (issue #156): a list of the months named in LANG and a year, in LANG's order
+// (2026 · 12月 in zh-TW, December · 2026 in English). A native month input is drawn in the browser's language instead,
+// and Safari on macOS has none. ids: `${id}Month` (01–12) and `${id}Year`; read them back with monthFieldValue.
+function monthFieldHTML(id, month) {
+  const [y, m] = month.split("-");
+  let names = Array.from({ length: 12 }, (_, i) => String(i + 1)), yearFirst = false;
+  try {
+    const f = new Intl.DateTimeFormat(LANG, { month: "long" });
+    names = names.map((_, i) => f.format(new Date(2026, i, 1)));
+    const order = new Intl.DateTimeFormat(LANG, { year: "numeric", month: "long" }).formatToParts(new Date(2026, 0, 1)).map((p) => p.type);
+    yearFirst = order.indexOf("year") < order.indexOf("month");
+  } catch (e) { /* numbered months, month first */ }
+  const sel = `<select id="${id}Month" aria-label="${esc(__("Month"))}">${names.map((n, i) => { const v = String(i + 1).padStart(2, "0"); return `<option value="${v}"${v === m ? " selected" : ""}>${esc(n)}</option>`; }).join("")}</select>`;
+  const year = `<input type="number" id="${id}Year" min="1900" max="9999" step="1" inputmode="numeric" value="${esc(y)}" aria-label="${esc(__("Year"))}">`;
+  return `<span class="monthpick${yearFirst ? " yfirst" : ""}">${yearFirst ? year + sel : sel + year}</span>`;
+}
+// the month a monthFieldHTML field holds, as YYYY-MM, or "" when the year is not one
+const monthFieldValue = (id) => normMonth(`${$(`#${id}Year`).value}-${$(`#${id}Month`).value}`);
 // The budget form keeps one line for the history, so it does not grow with it: how many times the amount changed and
 // the latest change, or just the heading while there is no change; Manage opens the list (option A of the #151 mockups).
 function amountSummaryHTML(list, cur) {
@@ -3188,17 +3206,17 @@ function openTagDialog(kind, editId) {
   // at once, and are saved with it.
   const openAmts = () => {
     seedAmts();
-    // labelled fields: an empty month input shows only dashes; where there is no month picker (Safari on macOS) it is a
-    // text field, so the placeholder gives the format. The month starts as the one after this period's.
+    // labelled fields; the month is a list and a year in the UI language (issue #156), starting as the month after
+    // this period's
     openSubDialog(__("{name}: amount by month", { name: (el.name && el.name.value.trim()) || __("Budget") }),
-      `<div class="amtadd"><label class="amtf"><span>${esc(__("From month"))}</span><input type="month" id="amtFrom" placeholder="YYYY-MM" value="${nextMonth(curKey)}"></label>`
+      `<div class="amtadd"><div class="amtf" role="group" aria-labelledby="amtFromLab"><span id="amtFromLab">${esc(__("From month"))}</span>${monthFieldHTML("amtFrom", nextMonth(curKey))}</div>`
       + `<label class="amtf"><span>${esc(__("Amount"))}</span><input type="number" id="amtValue" step="any" min="0.01" placeholder="${esc(__("Amount"))}"></label>`
       + `<button type="button" class="smallbtn" id="amtAdd">${esc(__("Add"))}</button></div>`
       + `<div class="amtscroll"><ul class="amtrows" id="amtRows"></ul></div>`
       + `<div class="subfoot"><button type="button" class="primarybtn" id="amtDone">${esc(__("Done"))}</button></div>`);
     drawAmts(); // the list, now that the dialog is open
     const add = () => {
-      const from = normMonth($("#amtFrom").value), v = $("#amtValue").value;
+      const from = monthFieldValue("amtFrom"), v = $("#amtValue").value;
       if (!from || !(parseFloat(v) > 0)) { msg(__("Choose a month and an amount."), "error"); return; }
       seedAmts();
       amts = setAmountFrom(amts, from, toMinor(v, amtCur));

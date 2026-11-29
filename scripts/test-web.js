@@ -48,7 +48,7 @@ sandbox.window = sandbox;
 vm.createContext(sandbox);
 vm.runInContext(read("i18n.js"), sandbox, { filename: "i18n.js" });
 vm.runInContext(read("theme.js"), sandbox, { filename: "theme.js" });
-vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, tagGroups, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth };", sandbox, { filename: "app.js" });
+vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, tagGroups, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML };", sandbox, { filename: "app.js" });
 const t = sandbox.__t;
 
 // made-up data: today is 2026-11-18; one own account with a reserve, two scheduled rows out and one in
@@ -2376,6 +2376,18 @@ test("budget amounts (ADR 0030): the entry in effect for a month, and setting on
   assert.deepStrictEqual(["2026-11", "2026-12"].map(t.nextMonth), ["2026-12", "2027-01"], "the default month: December -> January");
   assert.deepStrictEqual(["2026-09", " 2026-9 ", "2026-13", "2026-00", "Sep 2026", "", undefined].map(t.normMonth), ["2026-09", "2026-09", "", "", "", "", ""]);
 });
+test("month field (issue #156): the months and their order follow the UI language, not the browser's", () => {
+  try {
+    const en = strip(t.monthFieldHTML("amtFrom", "2026-12"));
+    assert.match(en, /^<span class="monthpick"><select id="amtFromMonth" aria-label="Month"><option value="01">January<\/option>/, "English: the month first");
+    assert.match(en, /<option value="12" selected>December<\/option><\/select><input type="number" id="amtFromYear" min="1900" max="9999" step="1" inputmode="numeric" value="2026" aria-label="Year"><\/span>$/);
+    assert.strictEqual((en.match(/<option /g) || []).length, 12);
+    t.setLang("zh-TW");
+    const zh = strip(t.monthFieldHTML("amtFrom", "2027-01"));
+    assert.match(zh, /^<span class="monthpick yfirst"><input type="number" id="amtFromYear"[^>]* value="2027" aria-label="年"><select id="amtFromMonth" aria-label="月"><option value="01" selected>1月<\/option>/, "zh-TW: the year first, months as 1月…12月");
+    assert.match(zh, /<option value="12">12月<\/option><\/select><\/span>$/);
+  } finally { t.setLang("en"); }
+});
 // fake form controls for the budget dialog: they keep their value and their listeners
 const control = (value = "") => { const c = { value, listeners: {}, focus: () => {} }; c.addEventListener = (type, fn) => { (c.listeners[type] = c.listeners[type] || []).push(fn); }; return c; };
 const fire = (c, type, ev) => c.listeners[type].forEach((fn) => fn(ev || { key: "", preventDefault: () => {}, target: c }));
@@ -2390,12 +2402,12 @@ later.push(["budget dialog (ADR 0030): one summary line; Manage opens the amount
   sub.close = () => { sub.open = false; (sub.listeners.close || []).splice(0).forEach((fn) => fn()); };
   const fresh = (name) => {
     ["#amtSum", "#amtAdd", "#amtRows", "#amtValue", "#amtDone"].forEach((k) => { $el(k).listeners = {}; });
-    sub.listeners = {}; sub.open = false; form.listeners = {}; form.elements = els(name); $el("#amtFrom").value = ""; $el("#amtValue").value = "";
+    sub.listeners = {}; sub.open = false; form.listeners = {}; form.elements = els(name); $el("#amtFromYear").value = ""; $el("#amtFromMonth").value = ""; $el("#amtValue").value = "";
     return form.elements;
   };
   const summary = () => strip($el("#amtSum").innerHTML), rows = () => strip($el("#amtRows").innerHTML), subBody = () => strip($el("#subDialogBody").innerHTML);
   const manage = () => fire($el("#amtSum"), "click", { target: { closest: (sel) => (sel === "#amtManage" ? {} : null) } });
-  const add = (from, v) => { $el("#amtFrom").value = from; $el("#amtValue").value = v; fire($el("#amtAdd"), "click"); };
+  const add = (from, v) => { [$el("#amtFromYear").value, $el("#amtFromMonth").value = ""] = from.split("-"); $el("#amtValue").value = v; fire($el("#amtAdd"), "click"); };
   const del = (from) => fire($el("#amtRows"), "click", { target: { closest: () => ({ dataset: { amtDel: from } }) } });
   const edit = (from, v) => fire($el("#amtRows"), "change", { target: { dataset: { amtEdit: from }, value: v } });
   sandbox.api = (path, opts) => { sent.push([opts && opts.method, path, opts && JSON.parse(opts.body)]); return Promise.resolve({}); };
@@ -2414,7 +2426,9 @@ later.push(["budget dialog (ADR 0030): one summary line; Manage opens the amount
     manage();
     assert.strictEqual(sub.open, true);
     assert.strictEqual($el("#subDialogTitle").textContent, "生活費: amount by month");
-    assert.match(subBody(), /^<div class="amtadd"><label class="amtf"><span>From month<\/span><input type="month" id="amtFrom" placeholder="YYYY-MM" value="2026-12"><\/label>/);
+    // the month in the UI language (issue #156): a month list and a year, not a native month input
+    assert.match(subBody(), /^<div class="amtadd"><div class="amtf" role="group" aria-labelledby="amtFromLab"><span id="amtFromLab">From month<\/span><span class="monthpick"><select id="amtFromMonth" aria-label="Month">.*<option value="12" selected>December<\/option><\/select><input type="number" id="amtFromYear"[^>]* value="2026" aria-label="Year"><\/span><\/div>/);
+    assert.doesNotMatch(subBody(), /type="month"/);
     assert.match(subBody(), /<label class="amtf"><span>Amount<\/span><input type="number" id="amtValue" step="any" min="0.01" placeholder="Amount"><\/label><button type="button" class="smallbtn" id="amtAdd">Add<\/button><\/div><div class="amtscroll"><ul class="amtrows" id="amtRows">/);
     assert.match(subBody(), /<div class="subfoot"><button type="button" class="primarybtn" id="amtDone">Done<\/button><\/div>$/);
     assert.strictEqual(rows(), '<li class="hd" aria-hidden="true"><span>From month</span><span>Amount (TWD)</span><span></span></li>'
@@ -2438,11 +2452,12 @@ later.push(["budget dialog (ADR 0030): one summary line; Manage opens the amount
     // Limit is this month's entry: 8,000 adds November, September stays
     el.limit.value = "8000"; fire(el.limit, "change");
     assert.match(rows(), /From December 2026.*From November 2026 <span class="chip">Current<\/span><\/span><input[^>]* value="8000".*From September 2026<\/span><input[^>]* value="6000"/);
-    // typed where the month field is plain text (Safari on macOS): "2027-3" is March 2027; a month and an amount are both needed
-    add("2027-3", "13000");
+    // March 2027 from the month list and the year; a year that is not one, or no amount, adds nothing
+    add("2027-03", "13000");
     assert.match(rows(), /From March 2027/);
     del("2027-03");
-    add("", "5");
+    add("27-03", "5");
+    add("2027-04", "");
     assert.strictEqual((rows().match(/<li(?! class="hd")/g) || []).length, 3);
     // Done closes it; the focus goes back to Manage
     fire($el("#amtDone"), "click");
@@ -2493,7 +2508,7 @@ later.push(["budget dialog (ADR 0030): one summary line; Manage opens the amount
     assert.match(summary(), /^<span class="t">金額調整 1 次<small>最近：2026年10月起 TWD 10,000（之前 TWD 6,000）<\/small><\/span><button[^>]*>管理<\/button>$/);
     manage();
     assert.strictEqual($el("#subDialogTitle").textContent, "生活費的各月金額");
-    assert.match(subBody(), /<span>起始月份<\/span><input type="month"[^>]* value="2026-12"><\/label><label class="amtf"><span>金額<\/span><input type="number"[^>]* placeholder="金額"><\/label><button[^>]*>加入<\/button>/);
+    assert.match(subBody(), /<span id="amtFromLab">起始月份<\/span><span class="monthpick yfirst"><input type="number" id="amtFromYear"[^>]* value="2026" aria-label="年"><select id="amtFromMonth" aria-label="月">.*<option value="12" selected>12月<\/option><\/select><\/span><\/div><label class="amtf"><span>金額<\/span><input type="number"[^>]* placeholder="金額"><\/label><button[^>]*>加入<\/button>/);
     assert.match(rows(), /<span>起始月份<\/span><span>金額 \(TWD\)<\/span>.*<span>2026年10月起 <span class="chip">目前<\/span><\/span><input[^>]* aria-label="2026年10月起的金額"><button[^>]* aria-label="移除2026年10月">✕<\/button>/);
     assert.match(subBody(), />完成<\/button><\/div>$/);
   } finally {
