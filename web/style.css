@@ -619,12 +619,16 @@ dialog .amtfill input{height:44px}
 .amtsum .smallbtn{flex:none}
 dialog.subdlg{width:min(560px,calc(100vw - 32px))}
 .amtadd{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
-dialog .amtadd label.amtf{margin:0;min-width:0}
-.amtadd label.amtf:first-child{flex:1 1 12em}
-.amtadd label.amtf:nth-child(2){flex:1 1 7em}
+dialog .amtadd .amtf{display:block;font-size:.86rem;color:var(--muted);margin:0;min-width:0}
+.amtadd .amtf:first-child{flex:1 1 14em}
+.amtadd .amtf:nth-child(2){flex:1 1 7em}
+/* a month in the UI language (issue #156): the month list and the year side by side, in the language's order */
+.monthpick{display:flex;gap:6px}
+.monthpick select{flex:1 1 auto;min-width:0}
+.monthpick input{flex:0 0 6.5em}
 .amtadd .smallbtn{flex:none;min-height:42px}
-/* wraps on a phone: the month gets a line of its own, so the year is not cut off */
-@media (max-width:600px){.amtadd label.amtf:first-child{flex-basis:100%}}
+/* wraps on a phone: the month gets a line of its own */
+@media (max-width:600px){.amtadd .amtf:first-child{flex-basis:100%}}
 .amtscroll{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:12px}
 .amtrows{list-style:none;margin:0;padding:0;font-size:.92rem}
 .amtrows li{display:grid;grid-template-columns:minmax(0,1fr) minmax(6.5em,9em) 32px;gap:8px;align-items:center;padding:5px 8px 5px 10px;border-bottom:1px solid var(--rule)}
