@@ -327,7 +327,8 @@ Check every UI change at 390×844 and 360 wide as well as on desktop.
   ({month}起) and its amount, with Remove (disabled on the last entry). Below
   it, From month (起始月份, starting at the month after the current period's)
   and Amount (金額, also its placeholder) as labelled fields, then Add
-  (`.amtadd`). An empty month input shows only dashes, and where there is no
+  (`.amtadd`; on a phone the month has a line of its own, so the year is not
+  cut off). An empty month input shows only dashes, and where there is no
   month picker (Safari on macOS) it is a text field with the placeholder
   YYYY-MM that also takes "2026-9"; Enter in the amount adds rather than saves. Limit is the current period's entry: editing it
   changes that month's row, and removing or adding a row updates Limit. Other

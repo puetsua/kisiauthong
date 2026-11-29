@@ -619,9 +619,11 @@ dialog .amtfill input{height:44px}
 .amtlist li{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:.95rem}
 .amtlist li span{flex:1;min-width:0;color:var(--ink)}
 .amtlist li b{font-variant-numeric:tabular-nums;white-space:nowrap}
-.amtadd{display:flex;gap:8px;align-items:flex-end}
+/* wraps on a phone: the month gets a line of its own, so the year is not cut off */
+.amtadd{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
 dialog .amtadd label.amtf{margin:0;min-width:0}
-.amtadd label.amtf:first-child{flex:1 1 9em}
+.amtadd label.amtf:first-child{flex:1 1 12em}
+@media (max-width:600px){.amtadd label.amtf:first-child{flex-basis:100%}}
 .amtadd label.amtf:nth-child(2){flex:1 1 7em}
 .amtadd .smallbtn{flex:none;min-height:42px}
 .iconpick{grid-column:1/-1;border:0;padding:0;margin:14px 0 0;display:flex;flex-wrap:wrap;gap:8px}
