@@ -253,8 +253,10 @@ func init() {
 	mcpTools = []mcpToolDef{
 		{"list_accounts", "List own accounts with their balances, what they hold for reserves (reserved) and the rest (free), limits, and the external accounts (shops, employers) transactions can go to.", ScopeRead,
 			obj(map[string]interface{}{}), toolListAccounts},
-		{"list_tags", "List categories, with budget progress for the current period where a category has a budget (spent is spending minus income with the same category, and can be negative).", ScopeRead,
-			obj(map[string]interface{}{}), toolListTags},
+		{"list_tags", "List categories, with budget progress where a category has a budget (spent is spending minus income with the same category, and can be negative): for the current period, or the period holding date. The limit is the amount in effect for that period; a monthly budget's amount can change from a given month, listed in amounts.", ScopeRead,
+			obj(map[string]interface{}{
+				"date": str("Optional YYYY-MM-DD: report each budget for its period holding this date; today when left out"),
+			}), toolListTags},
 		{"list_reserves", "List reserves (money set aside for a purpose) with the amount saved, the optional target, and how much each account holds.", ScopeRead,
 			obj(map[string]interface{}{}), toolListReserves},
 		{"list_allocations", "Find allocations (money put into or taken out of reserves), newest first.", ScopeRead, obj(map[string]interface{}{
@@ -401,8 +403,22 @@ func toolListAccounts(b *Book, _ json.RawMessage) (map[string]interface{}, error
 	return map[string]interface{}{"today": today, "accounts": own, "externalAccounts": ext}, nil
 }
 
-func toolListTags(b *Book, _ json.RawMessage) (map[string]interface{}, error) {
+func toolListTags(b *Book, raw json.RawMessage) (map[string]interface{}, error) {
+	var in struct{ Date string }
+	if len(strings.TrimSpace(string(raw))) > 0 { // no arguments at all is fine
+		var err error
+		if in, err = args[struct{ Date string }](raw); err != nil {
+			return nil, err
+		}
+	}
 	today := b.today()
+	ref := today
+	if in.Date != "" {
+		if !validDate(in.Date) {
+			return nil, fmt.Errorf("date must be YYYY-MM-DD")
+		}
+		ref = in.Date
+	}
 	cats := []map[string]interface{}{}
 	for _, t := range b.data.Tags {
 		m := map[string]interface{}{"id": t.ID, "name": t.Name}
@@ -413,15 +429,28 @@ func toolListTags(b *Book, _ json.RawMessage) (map[string]interface{}, error) {
 			m["group"] = t.Group // ADR 0028
 		}
 		if t.LimitMinor != nil {
-			start, end := BudgetPeriod(t, today)
-			spent := b.data.BudgetSpent(t.ID, start, end, today)
-			m["budget"] = map[string]interface{}{"limit": money(*t.LimitMinor, t.Currency), "spent": money(spent, t.Currency),
-				"remaining": money(*t.LimitMinor-spent, t.Currency), "period": t.Cycle, "periodEvery": max(t.CycleEvery, 1),
-				"periodStart": start, "periodEnd": end, "countsTransfers": t.CountTransfers}
+			at := b.data.BudgetAt(t, ref, today) // with the amount in effect for that period (ADR 0030)
+			bud := map[string]interface{}{"limit": money(at.Limit, t.Currency), "spent": money(at.Spent, t.Currency),
+				"remaining": money(at.Remain, t.Currency), "period": t.Cycle, "periodEvery": max(t.CycleEvery, 1),
+				"periodStart": at.Start, "periodEnd": at.End, "countsTransfers": t.CountTransfers}
+			if len(t.Amounts) > 0 {
+				hist := []map[string]interface{}{}
+				for _, a := range t.Amounts {
+					e := money(a.AmountMinor, t.Currency)
+					e["from"] = a.From
+					hist = append(hist, e)
+				}
+				bud["amounts"] = hist
+			}
+			m["budget"] = bud
 		}
 		cats = append(cats, m)
 	}
-	return map[string]interface{}{"today": today, "categories": cats}, nil
+	out := map[string]interface{}{"today": today, "categories": cats}
+	if ref != today {
+		out["date"] = ref
+	}
+	return out, nil
 }
 
 func toolListReserves(b *Book, _ json.RawMessage) (map[string]interface{}, error) {
@@ -914,7 +943,7 @@ func toolCreateTag(b *Book, raw json.RawMessage) (map[string]interface{}, error)
 		}
 		t.LimitMinor = &v
 	}
-	if err := normalizeTag(&t); err != nil {
+	if err := b.prepareTag(&t, nil); err != nil {
 		return nil, err
 	}
 	if err := b.insertTag(t); err != nil {

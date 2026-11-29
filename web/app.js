@@ -1435,6 +1435,71 @@ function budgetCard(t) {
     <span class="bar"${ahead ? ` title="${esc(__("Spending faster than the period"))}"` : ""}><i class="${cls}" style="width:${Math.min(100, Math.max(0, p))}%"></i></span>
     <span class="tfoot"><span><span class="${t.remainingMinor < 0 ? "neg" : ""}">${esc(left)}</span> <small class="bwhen">· ${esc(when)}</small></span></span></button>`;
 }
+/* ---------- a monthly budget's amount by month (issue #151, ADR 0030) ----------
+   Each entry { from: "YYYY-MM", amountMinor } applies from its month on: a period uses the entry with the greatest
+   month not after the month it starts in, and periods before the first entry use the first. The server stores and
+   resolves them; the budget dialog edits the list. */
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const hasAmountHistory = (cycle) => !cycle || cycle === "monthly";
+// a typed month as YYYY-MM ("2026-9" too, where the field is plain text), or "" when it is not one
+const normMonth = (s) => { const m = /^\s*(\d{4})-(\d{1,2})\s*$/.exec(s || ""), v = m ? `${m[1]}-${m[2].padStart(2, "0")}` : ""; return MONTH_RE.test(v) ? v : ""; };
+const nextMonth = (month) => { const [y, m] = month.split("-").map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`; };
+function amountFor(list, month) {
+  let v = list.length ? list[0].amountMinor : undefined;
+  for (const a of list) { if (a.from > month) break; v = a.amountMinor; }
+  return v;
+}
+// the list with month set to minor (added, or replacing that month's entry), sorted by month
+const setAmountFrom = (list, month, minor) => list.filter((a) => a.from !== month).concat([{ from: month, amountMinor: minor }]).sort((a, b) => a.from.localeCompare(b.from));
+const monthLabel = (from) => periodLabel({ mode: "month", start: from + "-01" });
+// The budget form keeps one line for the history, so it does not grow with it: how many times the amount changed and
+// the latest change, or just the heading while there is no change; Manage opens the list (option A of the #151 mockups).
+function amountSummaryHTML(list, cur) {
+  const n = list.length - 1, last = list[list.length - 1], prev = list[list.length - 2];
+  const text = n > 0 ? `${esc(__("{n} amount change(s)", { n }))}<small>${esc(__("Latest: from {month}, {amount} (before: {prev})", { month: monthLabel(last.from), amount: fmt(last.amountMinor, cur), prev: fmt(prev.amountMinor, cur) }))}</small>`
+    : esc(__("Amount by month"));
+  return `<span class="t">${text}</span><button type="button" class="smallbtn" id="amtManage" aria-haspopup="dialog">${esc(__("Manage"))}</button>`;
+}
+// The Manage dialog's list, newest first: the month, its amount to edit in place, and remove (not on the last one
+// left). curKey marks the entry in effect for the current period.
+function amountRowsHTML(list, cur, curKey) {
+  const now = list.filter((a) => a.from <= curKey).pop() || list[0];
+  const rows = list.slice().reverse().map((a) => {
+    const m = monthLabel(a.from), on = a === now;
+    return `<li${on ? ' class="cur"' : ""}><span>${esc(__("From {month}", { month: m }))}${on ? ` <span class="chip">${esc(__("Current"))}</span>` : ""}</span>`
+      + `<input type="number" step="any" min="0.01" data-amt-edit="${esc(a.from)}" value="${decimal(a.amountMinor, cur)}" aria-label="${esc(__("Amount from {month}", { month: m }))}">`
+      + `<button type="button" class="xbtn" data-amt-del="${esc(a.from)}"${list.length < 2 ? " disabled" : ""} aria-label="${esc(__("Remove {month}", { month: m }))}">✕</button></li>`;
+  }).join("");
+  return `<li class="hd" aria-hidden="true"><span>${esc(__("From month"))}</span><span>${esc(__("Amount"))} (${esc(cur)})</span><span></span></li>${rows}`;
+}
+// a small dialog stacked above the form's dialog (#subDialog): Esc and ✕ close it alone
+function openSubDialog(title, html) {
+  $("#subDialogTitle").textContent = title;
+  $("#subDialogBody").innerHTML = html;
+  $("#subDialog").showModal();
+}
+// On a budget's page the card follows the period shown: the budget's period holding that period's last day (today for
+// the current one), with the amount in effect then. The server works out other periods (GET /api/tags/{id}/budget),
+// fetched once per load of the books and drawn when it answers.
+function budgetAtCache() {
+  if (!state.budgetAt || state.budgetAt.applied !== loads.applied) state.budgetAt = { applied: loads.applied, map: new Map(), pending: new Set() };
+  return state.budgetAt;
+}
+async function fetchBudgetAt(id, ref, key) {
+  const c = budgetAtCache();
+  if (c.pending.has(key)) return;
+  c.pending.add(key);
+  try { c.map.set(key, await api(`/api/tags/${encodeURIComponent(id)}/budget?date=${encodeURIComponent(ref)}`)); } catch (e) { c.map.set(key, null); }
+  if (state.budgetAt === c && currentScreen() === "tag") render();
+}
+function budgetCardFor(t, p) {
+  const today = state.data.today, ref = p.end < today ? p.end : today;
+  if (t.cycle === "range" || (ref >= t.periodStart && ref <= t.periodEnd)) return budgetCard(t);
+  const key = `${t.id}|${ref}`, c = budgetAtCache();
+  if (!c.map.has(key)) { fetchBudgetAt(t.id, ref, key); return ""; }
+  const got = c.map.get(key);
+  return got ? budgetCard({ ...t, ...got }) : "";
+}
 // spending this month per currency for one category, from the server's monthly summary
 /* ---------- categories: activity in a period, and a page per category ---------- */
 const TAG_RANGE_L = { day: N_("Day"), week: N_("Week"), month: N_("Month"), year: N_("Year") };
@@ -1512,7 +1577,7 @@ function screenTag(v) {
     + moneyTile(__("Spent"), sums.out) + moneyTile(__("Received"), sums.in);
   const rows = (list) => `<ul class="feed">${list.map((x) => feedRow(x, { withDate: true })).join("")}</ul>`;
   v.innerHTML = `<div class="pagebar"><a class="smallbtn" href="#tags">‹ ${esc(__("Tags"))}</a><button type="button" class="smallbtn" id="tagEdit">${esc(__("Edit"))}</button></div>
-    ${t.limitMinor !== undefined ? `<div class="tgrid tagbudget">${budgetCard(t)}</div>` : ""}
+    ${t.limitMinor !== undefined ? `<div class="tgrid tagbudget">${budgetCardFor(t, p)}</div>` : ""}
     <div class="totals">${tiles}</div>
     ${notePanel(t.memo)}
     <section class="tsection">${periodBar(mode, p)}
@@ -3079,6 +3144,8 @@ function openTagDialog(kind, editId) {
   const hasBudget = !!(t && t.limitMinor !== undefined), role = t ? tagRole(t) : newBudget ? "budget" : "category";
   const roleOpts = Object.keys(TAGROLE_L).map((r) => `<option value="${r}" ${r === role ? "selected" : ""}>${esc(__(TAGROLE_L[r]))}</option>`).join("");
   const cyc = (t && t.cycle) || "monthly", every = (t && t.cycleEvery) || 1;
+  // the month this period starts in: Limit is its entry in the amount by month (ADR 0030)
+  const amtKey = (hasBudget && hasAmountHistory(t.cycle) && t.periodStart ? t.periodStart : state.data.today).slice(0, 7);
   const preset = !hasBudget ? "monthly:1" : cyc === "range" ? "range" : BUDGET_PRESETS.some(([c, n]) => c === cyc && n === every) ? `${cyc}:${every}` : "custom";
   const presetOpts = BUDGET_PRESETS.map(([c, n]) => `<option value="${c}:${n}" ${preset === `${c}:${n}` ? "selected" : ""}>${esc(cycleName(c, n))}</option>`).join("")
     + `<option value="custom" ${preset === "custom" ? "selected" : ""}>${esc(__("Custom…"))}</option><option value="range" ${preset === "range" ? "selected" : ""}>${esc(__("Date range"))}</option>`;
@@ -3091,6 +3158,8 @@ function openTagDialog(kind, editId) {
       + `<datalist id="tagGroupList">${tagGroupNames().map((g) => `<option value="${esc(g)}"></option>`).join("")}</datalist>`, "f-name") +
     moneyField(N_("Limit"), "limit", t && t.limitMinor, cur, "f-budget") +
     field(N_("Period"), `<select name="preset">${presetOpts}</select>`, "f-budget") +
+    // a monthly budget's amount by month (ADR 0030): one summary line; Manage opens the list. Limit is this period's entry.
+    `<div class="amtsum wide f-budget f-monthly" id="amtSum"></div>` +
     field(N_("Every"), `<span class="moneyrow"><input name="every" type="number" min="1" max="99" value="${every}"><select name="unit">${enumOptions(CYCLE_UNIT_L, Object.keys(CYCLE_UNIT_L), cyc === "range" ? "monthly" : cyc)}</select></span>`, "f-budget f-custom") +
     field(N_("First period starts"), `<input name="anchor" type="date" value="${t && cyc !== "range" ? esc(t.cycleStart || "") : ""}">`, "f-budget f-anchor") +
     field(N_("From"), `<input name="rangeStart" type="date" value="${t && cyc === "range" ? esc(t.cycleStart || "") : ""}">`, "f-budget f-range") +
@@ -3100,6 +3169,72 @@ function openTagDialog(kind, editId) {
     noteField(t && t.memo, __("What this category includes or leaves out…"), "f-note"),
     t ? __("Save changes") : newBudget ? __("Add budget") : __("Add category")));
   const form = $("#dialogForm"), el = form.elements;
+  // the amount by month of a monthly budget (ADR 0030): edited here, sent in full when there is one
+  let amts = t && hasBudget && hasAmountHistory(t.cycle) ? (t.amounts || []).map((a) => ({ from: a.from, amountMinor: a.amountMinor })) : [];
+  let amtCur = cur;
+  const curKey = amtKey;
+  const monthly = () => el.role.value === "budget" && (/^monthly:/.test(el.preset.value) || (el.preset.value === "custom" && el.unit.value === "monthly"));
+  // the summary line in the form, and the Manage dialog's rows while it is open
+  const drawAmts = () => {
+    $("#amtSum").innerHTML = amountSummaryHTML(amts, amtCur);
+    if ($("#subDialog").open) $("#amtRows").innerHTML = amountRowsHTML(amts, amtCur, curKey);
+  };
+  // the list changed: Limit shows this period's amount
+  const amtsChanged = () => { if (amts.length) el.limit.value = decimal(amountFor(amts, curKey), amtCur); drawAmts(); };
+  // A new list starts from what Limit says for this period, so a first change (a new budget's past months too)
+  // keeps it.
+  const seedAmts = () => { if (!amts.length && parseFloat(el.limit.value) > 0) amts = [{ from: curKey, amountMinor: toMinor(el.limit.value, amtCur) }]; };
+  // Manage: add a month (any month, past ones too), change an amount in place, remove one. The changes go into the form
+  // at once, and are saved with it.
+  const openAmts = () => {
+    seedAmts();
+    // labelled fields: an empty month input shows only dashes; where there is no month picker (Safari on macOS) it is a
+    // text field, so the placeholder gives the format. The month starts as the one after this period's.
+    openSubDialog(__("{name}: amount by month", { name: (el.name && el.name.value.trim()) || __("Budget") }),
+      `<div class="amtadd"><label class="amtf"><span>${esc(__("From month"))}</span><input type="month" id="amtFrom" placeholder="YYYY-MM" value="${nextMonth(curKey)}"></label>`
+      + `<label class="amtf"><span>${esc(__("Amount"))}</span><input type="number" id="amtValue" step="any" min="0.01" placeholder="${esc(__("Amount"))}"></label>`
+      + `<button type="button" class="smallbtn" id="amtAdd">${esc(__("Add"))}</button></div>`
+      + `<div class="amtscroll"><ul class="amtrows" id="amtRows"></ul></div>`
+      + `<div class="subfoot"><button type="button" class="primarybtn" id="amtDone">${esc(__("Done"))}</button></div>`);
+    drawAmts(); // the list, now that the dialog is open
+    const add = () => {
+      const from = normMonth($("#amtFrom").value), v = $("#amtValue").value;
+      if (!from || !(parseFloat(v) > 0)) { msg(__("Choose a month and an amount."), "error"); return; }
+      seedAmts();
+      amts = setAmountFrom(amts, from, toMinor(v, amtCur));
+      $("#amtValue").value = "";
+      amtsChanged();
+    };
+    $("#amtAdd").addEventListener("click", add);
+    $("#amtValue").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }); // adds, not saves
+    $("#amtRows").addEventListener("click", (e) => {
+      const b = e.target.closest && e.target.closest("[data-amt-del]");
+      if (!b || amts.length < 2) return;
+      amts = amts.filter((a) => a.from !== b.dataset.amtDel);
+      amtsChanged();
+    });
+    $("#amtRows").addEventListener("change", (e) => {
+      const from = e.target.dataset && e.target.dataset.amtEdit;
+      if (!from) return;
+      if (parseFloat(e.target.value) > 0) amts = setAmountFrom(amts, from, toMinor(e.target.value, amtCur));
+      amtsChanged(); // a cleared or zero amount goes back to what it was
+    });
+    $("#amtDone").addEventListener("click", () => $("#subDialog").close());
+    $("#subDialog").addEventListener("close", () => { const b = document.getElementById("amtManage"); if (b) b.focus(); }, { once: true });
+  };
+  $("#amtSum").addEventListener("click", (e) => { if (e.target.closest && e.target.closest("#amtManage")) openAmts(); });
+  // Limit is this period's amount: changing it changes this month's entry only
+  el.limit.addEventListener("change", () => {
+    const v = parseFloat(el.limit.value) > 0 ? toMinor(el.limit.value, amtCur) : 0;
+    if (amts.length && v && v !== amountFor(amts, curKey)) { amts = setAmountFrom(amts, curKey, v); drawAmts(); }
+  });
+  // another currency: the same figures in it, as Limit keeps its figure
+  el.limitCur.addEventListener("change", () => {
+    amts = amts.map((a) => ({ from: a.from, amountMinor: toMinor(decimal(a.amountMinor, amtCur), el.limitCur.value) }));
+    amtCur = el.limitCur.value;
+    drawAmts();
+  });
+  drawAmts();
   const sync = () => {
     const budget = el.role.value === "budget", pre = el.preset.value;
     // hidden fields are disabled too, so they are neither validated nor submitted
@@ -3109,9 +3244,10 @@ function openTagDialog(kind, editId) {
     show(".f-custom", budget && pre === "custom");
     show(".f-anchor", budget && pre !== "range");
     show(".f-range", budget && pre === "range");
+    show(".f-monthly", monthly());
     el.limit.required = budget; el.rangeStart.required = el.rangeEnd.required = budget && pre === "range";
   };
-  ["role", "preset", "catId"].forEach((n) => el[n] && el[n].addEventListener("change", sync));
+  ["role", "preset", "catId", "unit"].forEach((n) => el[n] && el[n].addEventListener("change", sync));
   sync();
   onSubmit(form, async (e) => {
     const f = Object.fromEntries(new FormData(e.target).entries());
@@ -3126,6 +3262,8 @@ function openTagDialog(kind, editId) {
         const [cycle, n] = f.preset === "custom" ? [f.unit, parseInt(f.every, 10) || 1] : [f.preset.split(":")[0], parseInt(f.preset.split(":")[1], 10)];
         // an "every N" budget without a chosen start begins with the calendar period holding today
         Object.assign(body, { cycle, cycleEvery: n, cycleStart: f.anchor || (n > 1 ? calendarStart(cycle, state.data.today) : "") });
+        // the whole history, with Limit as this period's entry; without one the server starts it from Limit
+        if (cycle === "monthly" && amts.length) body.amounts = amountFor(amts, curKey) === body.limitMinor ? amts : setAmountFrom(amts, curKey, body.limitMinor);
       }
     }
     try {

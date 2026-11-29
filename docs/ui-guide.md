@@ -321,6 +321,31 @@ Check every UI change at 390×844 and 360 wide as well as on desktop.
   Ungrouped (未分組) as its placeholder when empty. The group only orders
   the tag picker's list (which shows no headings); the Tags page cards do
   not show it.
+- **Amount by month** (issue #151, ADR 0030): the budget form of a monthly
+  budget keeps Limit as the current period's amount and, after Period, one
+  line (`.amtsum`) so the form does not grow with the history:
+  - with changes, "{n} amount change(s)" (金額調整 {n} 次) over a muted
+    "Latest: from {month}, {amount} (before: {prev})"; with none, just
+    Amount by month (各月金額);
+  - then Manage (管理), which opens `#subDialog`, a small dialog stacked
+    above the form (see Popups).
+  - The dialog has From month (起始月份, starting at the month after the
+    current period's; any month, past ones too, also for a new budget) and
+    Amount (金額, also its placeholder) as labelled fields with Add
+    (`.amtadd`; on a phone the month has a line of its own, so the year is
+    not cut off). An empty month input shows only dashes; where there is no
+    month picker (Safari on macOS) it is a text field with the placeholder
+    YYYY-MM that also takes "2026-9". Enter in the amount adds rather than
+    saves.
+  - Below, the list newest first (`.amtrows` in `.amtscroll`, which scrolls
+    past about six rows under a sticky heading): "From {month}" ({month}起,
+    with a Current chip on the entry in effect now), its amount in an input
+    to edit in place, and ✕ (disabled on the last entry). Done closes it.
+  - Changes go into the form at once and are saved with it. Limit is the
+    current period's entry: editing it changes that month's row, and adding,
+    editing or removing a row updates Limit. Other periods have no history.
+  - A budget's page shows the budget card for the period on screen
+    (September's card against September's amount), not only today's.
 - **Notes on accounts and tags** (issue #42): the user's own free text, edited
   as the last field of the account or category/budget form (a `textarea`
   labelled Note, 4000 characters, like a transaction note). The account page
@@ -342,14 +367,16 @@ Check every UI change at 390×844 and 360 wide as well as on desktop.
 
 ## Popups
 
-Open one popup at a time; the exception is a dialog opened from the
-transaction panel (Save as template), which stacks above it. Esc closes the
-topmost popup only.
+Open one popup at a time. The exceptions stack above what opened them: a
+dialog opened from the transaction panel (Save as template), and the budget
+form's Amount by month (`#subDialog`, ADR 0030). Esc closes the topmost
+popup only.
 
 | Popup | Element | Use | Closes with |
 |---|---|---|---|
 | Transaction panel | `#drawer` + `#drawerBackdrop` | adding, editing, confirming a transaction | ✕, backdrop, Esc, saving |
 | Dialog | `<dialog id="dialog">` via `openDialog(title, html)` | create/edit forms (accounts, tags, templates), details, confirmations with content | ✕, Esc, submitting |
+| Stacked dialog | `<dialog id="subDialog" class="subdlg">` via `openSubDialog(title, html)`, above `#dialog` | a list the form edits that would make the form grow (a budget's amount by month) | ✕, Esc, Done; focus returns to the button that opened it |
 | Menu | `.usermenu`, `.actmenu` | a short list of actions on one thing | choosing, clicking outside, Esc (focus returns to the trigger) |
 | Notifications | `#notifPanel` | the bell's list | the bell, clicking outside, Esc |
 | Bottom sheet | `#moreSheet` | phone navigation only | link, backdrop, Esc |

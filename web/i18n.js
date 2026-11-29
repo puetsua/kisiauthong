@@ -121,6 +121,9 @@ const I18N = {
     "Transaction updated.": "交易已更新。", "Saved.": "已儲存。", "Groceries": "買菜", "Close": "關閉",
     "From account": "轉出帳戶", "Choose an account to transfer to.": "請選擇轉入帳戶。",
     "Own accounts": "自己的帳戶", "Count transfers between own accounts": "計入自己帳戶之間的轉帳",
+    "Amount by month": "各月金額", "From {month}": "{month}起", "From month": "起始月份", "Remove {month}": "移除{month}", "Choose a month and an amount.": "請選擇月份並輸入金額。",
+    "{n} amount change(s)": "金額調整 {n} 次", "Latest: from {month}, {amount} (before: {prev})": "最近：{month}起 {amount}（之前 {prev}）", "Manage": "管理",
+    "{name}: amount by month": "{name}的各月金額", "Amount from {month}": "{month}起的金額", "Current": "目前",
     "No other {currency} account. To move money into another currency, record spending in one account and income in the other.": "沒有其他 {currency} 帳戶。要換成其他幣別，請在一個帳戶記一筆支出，再在另一個帳戶記一筆收入。", "Target amount": "目標金額",
    
     // accounts

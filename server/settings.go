@@ -636,5 +636,11 @@ func handleExport(w http.ResponseWriter, r *http.Request, b *Book) {
 	}
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="kisiauthong-export-%s.json"`, b.today()))
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 200, b.data)
+	out := *b.data // limitMinor as the API gives it everywhere: this period's amount (ADR 0030)
+	out.Tags = make([]Tag, len(b.data.Tags))
+	today := b.today()
+	for i, t := range b.data.Tags {
+		out.Tags[i] = tagOut(t, today)
+	}
+	writeJSON(w, 200, out)
 }

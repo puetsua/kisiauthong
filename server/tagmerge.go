@@ -124,7 +124,9 @@ func sameTag(a, b Tag) bool {
 	return a.ID == b.ID && a.Name == b.Name && (a.LimitMinor == nil) == (b.LimitMinor == nil) &&
 		(a.LimitMinor == nil || *a.LimitMinor == *b.LimitMinor) && a.Cycle == b.Cycle && a.CycleEvery == b.CycleEvery &&
 		a.CycleStart == b.CycleStart && a.CycleEnd == b.CycleEnd && a.Currency == b.Currency &&
-		a.Memo == b.Memo && a.Group == b.Group && a.CountTransfers == b.CountTransfers
+		a.Memo == b.Memo && a.Group == b.Group && a.CountTransfers == b.CountTransfers &&
+		// a merge logged before migration 20 has no amounts: nothing to compare (ADR 0030)
+		(a.Amounts == nil || b.Amounts == nil || slices.Equal(a.Amounts, b.Amounts))
 }
 
 // repoint replaces the sources in ids by the target, keeping the order and the first
@@ -209,14 +211,14 @@ func (b *Book) planMerge(targetID string, req MergeRequest) (*mergeLog, *MergePr
 	}
 	if from != "" {
 		s := d.tagByID(from)
-		after.LimitMinor, after.Cycle, after.CycleEvery, after.CycleStart, after.CycleEnd, after.Currency, after.CountTransfers =
-			s.LimitMinor, s.Cycle, s.CycleEvery, s.CycleStart, s.CycleEnd, s.Currency, s.CountTransfers
+		after.LimitMinor, after.Cycle, after.CycleEvery, after.CycleStart, after.CycleEnd, after.Currency, after.CountTransfers, after.Amounts =
+			s.LimitMinor, s.Cycle, s.CycleEvery, s.CycleStart, s.CycleEnd, s.Currency, s.CountTransfers, slices.Clone(s.Amounts)
 		p.Budget = BudgetOutcome{Outcome: "source", From: from}
 		if len(withBudget) > 1 {
 			p.Budget.Candidates = withBudget
 		}
 	} else if p.Budget.Outcome == "none" && !hasBudget(*target) {
-		after.LimitMinor, after.Cycle, after.CycleEvery, after.CycleStart, after.CycleEnd, after.Currency, after.CountTransfers = nil, "", 0, "", "", "", false
+		after.LimitMinor, after.Cycle, after.CycleEvery, after.CycleStart, after.CycleEnd, after.Currency, after.CountTransfers, after.Amounts = nil, "", 0, "", "", "", false, nil
 	}
 
 	lg := &mergeLog{Target: *target, TargetAfter: after, Sources: srcTags, Links: []linkChange{}, Templates: []textChange{},
@@ -308,7 +310,7 @@ func (b *Book) planMerge(targetID string, req MergeRequest) (*mergeLog, *MergePr
 		lg.dismissed = kept
 	}
 	p.DroppedKeys = len(lg.DroppedKeys)
-	p.Tag = after
+	p.Tag = tagOut(after, b.today())
 	return lg, p, nil
 }
 
@@ -330,14 +332,20 @@ func execTx(tx *sql.Tx, uid, q string, args ...interface{}) error {
 	return err
 }
 
+// writeTagRow writes a tag and its amount history (ADR 0030).
 func writeTagRow(tx *sql.Tx, uid string, t Tag, insert bool) error {
+	var err error
 	if insert {
-		return execTx(tx, uid, `INSERT INTO tags(user_id,id,name,limit_minor,cycle,cycle_every,cycle_start,cycle_end,currency,memo,tag_group,count_transfers) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+		err = execTx(tx, uid, `INSERT INTO tags(user_id,id,name,limit_minor,cycle,cycle_every,cycle_start,cycle_end,currency,memo,tag_group,count_transfers) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
 			t.ID, t.Name, n64(t.LimitMinor), t.Cycle, t.CycleEvery, t.CycleStart, t.CycleEnd, t.Currency, t.Memo, t.Group, b2i(t.CountTransfers))
+	} else {
+		_, err = tx.Exec(`UPDATE tags SET name=?,limit_minor=?,cycle=?,cycle_every=?,cycle_start=?,cycle_end=?,currency=?,memo=?,tag_group=?,count_transfers=? WHERE user_id=? AND id=?`,
+			t.Name, n64(t.LimitMinor), t.Cycle, t.CycleEvery, t.CycleStart, t.CycleEnd, t.Currency, t.Memo, t.Group, b2i(t.CountTransfers), uid, t.ID)
 	}
-	_, err := tx.Exec(`UPDATE tags SET name=?,limit_minor=?,cycle=?,cycle_every=?,cycle_start=?,cycle_end=?,currency=?,memo=?,tag_group=?,count_transfers=? WHERE user_id=? AND id=?`,
-		t.Name, n64(t.LimitMinor), t.Cycle, t.CycleEvery, t.CycleStart, t.CycleEnd, t.Currency, t.Memo, t.Group, b2i(t.CountTransfers), uid, t.ID)
-	return err
+	if err != nil {
+		return err
+	}
+	return saveBudgetAmounts(tx, uid, t)
 }
 
 // setLinks replaces a transaction's categories, in order.
@@ -385,6 +393,9 @@ func (b *Book) mergeTags(targetID string, req MergeRequest) (*MergePreview, erro
 	}
 	for _, s := range lg.Sources {
 		if err := execTx(tx, uid, `DELETE FROM tags WHERE user_id=? AND id=?`, s.ID); err != nil {
+			return nil, err
+		}
+		if err := execTx(tx, uid, `DELETE FROM budget_amounts WHERE user_id=? AND tag_id=?`, s.ID); err != nil {
 			return nil, err
 		}
 	}

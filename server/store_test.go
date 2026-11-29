@@ -4,6 +4,7 @@ package main
 import (
 	"database/sql"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -253,6 +254,10 @@ func TestMigrationsUpgradeTheFirstSchema(t *testing.T) {
 	}
 	if f := d.tagByID("tag-food"); f == nil || f.CountTransfers {
 		t.Errorf("migration 19: an existing budget should not count transfers: %+v", f)
+	}
+	// migration 20 (ADR 0030): the monthly budget's one amount, from its earliest tagged transaction's month
+	if f := d.tagByID("tag-food"); f == nil || !slices.Equal(f.Amounts, []BudgetAmount{{From: "2026-11", AmountMinor: 1200000}}) || BudgetLimit(*f, "2020-01-01") != 1200000 {
+		t.Errorf("migration 20: %+v", f)
 	}
 	// migration 14: money boxes become reserves with the same ids, allocations leave the transactions
 	if r := d.allocationByID("old-rel"); r == nil || r.AmountMinor != -700 || r.AccountID != "acc-a" || r.ReserveID != "tag-furniture" || r.Note != "Back out" {
