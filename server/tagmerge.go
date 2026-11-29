@@ -123,7 +123,8 @@ func hasBudget(t Tag) bool { return t.LimitMinor != nil }
 func sameTag(a, b Tag) bool {
 	return a.ID == b.ID && a.Name == b.Name && (a.LimitMinor == nil) == (b.LimitMinor == nil) &&
 		(a.LimitMinor == nil || *a.LimitMinor == *b.LimitMinor) && a.Cycle == b.Cycle && a.CycleEvery == b.CycleEvery &&
-		a.CycleStart == b.CycleStart && a.CycleEnd == b.CycleEnd && a.Currency == b.Currency
+		a.CycleStart == b.CycleStart && a.CycleEnd == b.CycleEnd && a.Currency == b.Currency &&
+		a.Memo == b.Memo && a.Group == b.Group && a.CountTransfers == b.CountTransfers
 }
 
 // repoint replaces the sources in ids by the target, keeping the order and the first
@@ -208,14 +209,14 @@ func (b *Book) planMerge(targetID string, req MergeRequest) (*mergeLog, *MergePr
 	}
 	if from != "" {
 		s := d.tagByID(from)
-		after.LimitMinor, after.Cycle, after.CycleEvery, after.CycleStart, after.CycleEnd, after.Currency =
-			s.LimitMinor, s.Cycle, s.CycleEvery, s.CycleStart, s.CycleEnd, s.Currency
+		after.LimitMinor, after.Cycle, after.CycleEvery, after.CycleStart, after.CycleEnd, after.Currency, after.CountTransfers =
+			s.LimitMinor, s.Cycle, s.CycleEvery, s.CycleStart, s.CycleEnd, s.Currency, s.CountTransfers
 		p.Budget = BudgetOutcome{Outcome: "source", From: from}
 		if len(withBudget) > 1 {
 			p.Budget.Candidates = withBudget
 		}
 	} else if p.Budget.Outcome == "none" && !hasBudget(*target) {
-		after.LimitMinor, after.Cycle, after.CycleEvery, after.CycleStart, after.CycleEnd, after.Currency = nil, "", 0, "", "", ""
+		after.LimitMinor, after.Cycle, after.CycleEvery, after.CycleStart, after.CycleEnd, after.Currency, after.CountTransfers = nil, "", 0, "", "", "", false
 	}
 
 	lg := &mergeLog{Target: *target, TargetAfter: after, Sources: srcTags, Links: []linkChange{}, Templates: []textChange{},
@@ -331,11 +332,11 @@ func execTx(tx *sql.Tx, uid, q string, args ...interface{}) error {
 
 func writeTagRow(tx *sql.Tx, uid string, t Tag, insert bool) error {
 	if insert {
-		return execTx(tx, uid, `INSERT INTO tags(user_id,id,name,limit_minor,cycle,cycle_every,cycle_start,cycle_end,currency,memo,tag_group) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
-			t.ID, t.Name, n64(t.LimitMinor), t.Cycle, t.CycleEvery, t.CycleStart, t.CycleEnd, t.Currency, t.Memo, t.Group)
+		return execTx(tx, uid, `INSERT INTO tags(user_id,id,name,limit_minor,cycle,cycle_every,cycle_start,cycle_end,currency,memo,tag_group,count_transfers) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+			t.ID, t.Name, n64(t.LimitMinor), t.Cycle, t.CycleEvery, t.CycleStart, t.CycleEnd, t.Currency, t.Memo, t.Group, b2i(t.CountTransfers))
 	}
-	_, err := tx.Exec(`UPDATE tags SET name=?,limit_minor=?,cycle=?,cycle_every=?,cycle_start=?,cycle_end=?,currency=?,memo=?,tag_group=? WHERE user_id=? AND id=?`,
-		t.Name, n64(t.LimitMinor), t.Cycle, t.CycleEvery, t.CycleStart, t.CycleEnd, t.Currency, t.Memo, t.Group, uid, t.ID)
+	_, err := tx.Exec(`UPDATE tags SET name=?,limit_minor=?,cycle=?,cycle_every=?,cycle_start=?,cycle_end=?,currency=?,memo=?,tag_group=?,count_transfers=? WHERE user_id=? AND id=?`,
+		t.Name, n64(t.LimitMinor), t.Cycle, t.CycleEvery, t.CycleStart, t.CycleEnd, t.Currency, t.Memo, t.Group, b2i(t.CountTransfers), uid, t.ID)
 	return err
 }
 
