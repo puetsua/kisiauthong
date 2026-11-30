@@ -4,8 +4,9 @@
 // The app's server screen (ADR 0019). The shell opens it with a query string:
 //   (none)     at launch: with no saved server it asks for one (the server
 //              form); with one saved it never shows the form (issue #126): it
-//              checks that server and opens it in the screen's place, or shows
-//              why it cannot, with Retry and Change server
+//              checks that server and opens it in the screen's place behind a
+//              splash of the app's icon and name (issue #163), or shows why it
+//              cannot, with Retry and Change server
 //   mode=add   Settings → Servers → Add server
 //   mode=edit  Settings → Servers → Edit, with id=<profile id>
 //   mode=update  Settings → About → Check for updates (Android): update.js
@@ -29,6 +30,28 @@
   // at launch: the saved server being opened, and which check is the latest
   // (a check the user left with Change server must not open the server)
   let opening = null, attempt = 0, saved = [];
+  // At launch the saved server opens behind a splash, the app's icon and name
+  // alone (issue #163): its card (name, address, Connecting…, Change server)
+  // shows only once opening takes longer than SLOW_MS, or fails. A check with
+  // no answer after CHECK_MS counts as unreachable: on Android a slow DNS
+  // lookup (a Tailscale name while the tunnel comes up) is outside the probe's
+  // own 15 s limit, and Connecting… must not stay on screen without an end.
+  const SLOW_MS = 3000, CHECK_MS = 20000;
+  let slowTimer = 0;
+
+  function splash(on) {
+    document.body.classList.toggle("splash", on);
+    clearTimeout(slowTimer);
+    if (on) slowTimer = setTimeout(() => splash(false), SLOW_MS);
+  }
+  // the shell's check of an address, given up after CHECK_MS
+  function probe(url) {
+    let timer = 0;
+    const late = new Promise((r) => {
+      timer = setTimeout(() => r({ error: "timeout", detail: `no answer in ${CHECK_MS / 1000} s` }), CHECK_MS);
+    });
+    return Promise.race([call("probe", { url }), late]).finally(() => clearTimeout(timer));
+  }
 
   function show(view) {
     $("form").hidden = view !== "form";
@@ -78,7 +101,7 @@
     setBusy(true);
     if (!url) {
       const typed = $("url").value.trim();
-      const r = await checkServer(typed, (u) => call("probe", { url: u }));
+      const r = await checkServer(typed, probe);
       if (!r.ok) {
         setBusy(false);
         showError(r.kind, r.url || typed);
@@ -101,28 +124,36 @@
   // At launch with a saved server (issue #126): check it and open it in the
   // screen's place, as Connect would, but without the form. A server that
   // cannot be reached keeps this view, with the reason, Retry and Change server.
-  async function openSaved() {
+  // quiet (the launch itself): behind the splash, see SLOW_MS.
+  // The card never names the server (issue #163): it is Connecting… or the
+  // error, which already holds the address tried, with Retry; and Change
+  // server, whose form shows the saved address.
+  async function openSaved(quiet) {
     const n = ++attempt;
     show("open");
+    splash(!!quiet);
     $("openErr").hidden = true;
     $("openRetry").hidden = true;
     $("openChange").disabled = false;
     $("openStatus").textContent = S.connecting;
-    let r = await checkServer(opening.url, (u) => call("probe", { url: u }));
+    let r = await checkServer(opening.url, probe);
     if (n !== attempt) return;
     if (r.ok) {
-      $("openChange").disabled = true; // the shell is about to open it
       // its own entry, also when a redirect moved its address (as Connect saves
       // it), unless another saved entry already has that address
       const same = saved.find((p) => p.url === r.url);
       try {
         await call("save_server", { id: same ? same.id : opening.id, name: null, url: r.url, connect: true });
-        return; // the shell opens the server; Connecting… stays until then
+        // the shell opens the server; the splash, or Connecting…, stays until
+        // its page has loaded, and Change server stays usable in case that
+        // takes long (issue #163)
+        return;
       } catch (err) {
         r = { ok: false, kind: "save", url: reason(err) };
       }
       if (n !== attempt) return;
     }
+    splash(false);
     $("openChange").disabled = false;
     $("openStatus").textContent = "";
     fillError("openErr", r.kind, r.url || opening.url);
@@ -135,6 +166,9 @@
   // stays in Settings → Servers. Cancel goes back to opening the saved server.
   function changeServer() {
     attempt++; // a check still running is no longer wanted
+    // nor the saved server's page, when it was still loading (issue #163)
+    if (typeof window.stop === "function") window.stop();
+    splash(false);
     clearError();
     $("title").textContent = S.changeServer;
     $("url").value = opening.url;
@@ -172,13 +206,9 @@
     saved = st.servers || [];
     opening = mode === "start" ? serverToOpen(st) : null;
     if (!opening) { show("form"); return; }
-    let host = opening.url;
-    try { host = new URL(opening.url).host; } catch (e) { /* shown as saved */ }
-    $("openTitle").textContent = opening.name || host;
-    $("openUrl").textContent = opening.url;
     $("openRetry").textContent = S.retry;
     $("openChange").textContent = S.changeServer;
-    openSaved();
+    openSaved(true);
   }
 
   $("form").addEventListener("submit", submit);
