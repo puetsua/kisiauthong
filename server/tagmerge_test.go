@@ -449,13 +449,6 @@ func TestMergeUndoRefusesAfterEdits(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
-		"target group changed": func(t *testing.T, b *Book) {
-			tg := *b.data.tagByID("t-lunch")
-			tg.Group = "Food"
-			if err := b.updateTag(tg); err != nil {
-				t.Fatal(err)
-			}
-		},
 		"transaction recategorised": func(t *testing.T, b *Book) {
 			x := *b.data.transactionByID("x3")
 			x.TagIDs = []string{"t-lunch"}

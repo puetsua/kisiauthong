@@ -320,11 +320,6 @@ Check every UI change at 390×844 and 360 wide as well as on desktop.
   running ones, summary "Ended (n)" (已結束 (n)), 40px tall. It is closed by
   default; the browser remembers the last choice (`localStorage`) for every
   such list. With no ended budget there is no section.
-- **Tag groups** (issue #127, ADR 0028): the category/budget form has Group
-  after Name: a text field suggesting the groups in use (`datalist`), with
-  Ungrouped (未分組) as its placeholder when empty. The group only orders
-  the tag picker's list (which shows no headings); the Tags page cards do
-  not show it.
 - **Amount by month** (issue #151, ADR 0030): the budget form of a monthly
   budget keeps Limit as the current period's amount and, after Period, one
   line (`.amtsum`) so the form does not grow with the history:
@@ -507,9 +502,8 @@ Issue #127, ADR 0028. One control for choosing tags. A screen puts its
   last chip.
 - **The list.** Focusing or clicking the field opens the list *in place*
   under it (in the filter bar it opens over the results).
-  - It is one flat list of every tag, with no headings. The order is by
-    group: groups in stroke order (筆畫, `TAG_ORDER`), with Ungrouped last;
-    tags within a group are in stroke order too.
+  - It is one flat list of every tag, with no headings, in stroke order
+    (筆畫, `TAG_ORDER`; `pickerTags()`). Tags have no group (ADR 0031).
   - Typing filters by name. An input method's unfinished word does not
     filter.
   - Keys: ↑/↓ move the active option (`aria-activedescendant`), Enter picks
@@ -531,7 +525,7 @@ Issue #127, ADR 0028. One control for choosing tags. A screen puts its
   first. It hides while the list is open. It is a plain order, never
   pre-selected (ADR 0015).
 - **Create tag** (`create: true`): when no tag has the typed name, the list
-  ends with Create tag "…", which adds an ungrouped tag and picks it. When
+  ends with Create tag "…", which adds the tag and picks it. When
   nothing matches, a note above it says so.
 - **Filter mode** (`multiple: false`): one choice replaces the last and
   closes the list. Extra options (Uncategorised) come first. The

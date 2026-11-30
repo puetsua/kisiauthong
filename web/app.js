@@ -2697,22 +2697,15 @@ function syncToNote() {
 /* ---------- tag picker (issue #127, ADR 0028) ----------
    One control for choosing tags, used by the add/edit form, the template dialog and the Transactions filter:
    a search field (an ARIA combobox) that holds the chosen tags as chips in the order they were picked, the
-   whole list under it as one flat list (by group, then stroke order, Ungrouped last; no headings), running budgets
+   whole list under it as one flat list in stroke order (no headings), running budgets
    marked with a gauge icon after the name (an ended budget looks like any tag), and a "Recently used" row
    of the last tags entered, newest first. Nothing is pre-selected or highlighted (ADR 0015). The markup is
    a string (html()), so a screen can include it in its own innerHTML; bind() then wires it up by element id. */
 // tag names in stroke order (筆畫) for Chinese, the zh-Hant default; other scripts keep their usual order
 const TAG_ORDER = (() => { try { return new Intl.Collator("zh-Hant-TW", { numeric: true }); } catch (e) { return new Intl.Collator(undefined, { numeric: true }); } })();
 const tagKey = (s) => String(s || "").normalize("NFKC").toLowerCase();
-// the tags in picker order: [{ group, tags }], groups in stroke order, the ungrouped ("") last
-function tagGroups(tags = state.data.tags) {
-  const by = new Map();
-  tags.forEach((t) => { const g = t.group || ""; if (!by.has(g)) by.set(g, []); by.get(g).push(t); });
-  return [...by.keys()].sort((a, b) => (!a) - (!b) || TAG_ORDER.compare(a, b))
-    .map((group) => ({ group, tags: by.get(group).sort((a, b) => TAG_ORDER.compare(a.name, b.name) || a.id.localeCompare(b.id)) }));
-}
-// the groups in use, for the group field's suggestions
-const tagGroupNames = () => tagGroups().map((g) => g.group).filter(Boolean);
+// the tags in picker order: names in stroke order, the id breaking a tie
+const pickerTags = (tags = state.data.tags) => [...tags].sort((a, b) => TAG_ORDER.compare(a.name, b.name) || a.id.localeCompare(b.id));
 // the tags of the latest entries, the most recently entered first (a plain order, nothing pre-selected)
 const RECENT_TAGS = 8;
 function recentTags() {
@@ -2729,22 +2722,21 @@ const GAUGE_SVG = '<svg class="tgpicon" viewBox="0 0 24 24" width="14" height="1
 const CHECK_SVG = '<svg class="tgpcheck" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 // id: the element id prefix; o: { ids: the chosen tag ids, label: a visible heading (else ariaLabel),
 // multiple (default true): several tags, or one that replaces the last; create: offer "Create tag" for a
-// name no tag has; recent: the Recently used row; extra: [{ id, name }] listed before the groups (single
+// name no tag has; recent: the Recently used row; extra: [{ id, name }] listed before the tags (single
 // only: Uncategorised); empty: the placeholder when nothing is chosen; onChange(ids); keep: data-live-keep }
 function makeTagPicker(id, o) {
   const multiple = o.multiple !== false, known = (x) => state.data.tags.some((t) => t.id === x) || (o.extra || []).some((e) => e.id === x);
   const p = { ids: multiple ? (o.ids || []).filter(known) : (o.ids || []).slice(0, 1), q: "", open: false, active: -1, busy: false };
   const el = (part) => $(`#${id}-${part}`);
   const nameOf = (x) => { const t = state.data.tags.find((y) => y.id === x) || (o.extra || []).find((e) => e.id === x); return t ? t.name : __("Checking…"); };
-  // the options as listed now: [{ id, name, group }] (group undefined for extra), plus the create row
+  // the options as listed now: [{ id, name }], extra first, plus the create row
   const listed = () => {
     const q = tagKey(p.q.trim()), hit = (n) => !q || tagKey(n).includes(q);
     const extra = (o.extra || []).filter((e) => hit(e.name));
-    const groups = tagGroups().map((g) => ({ group: g.group, tags: g.tags.filter((t) => hit(t.name)) })).filter((g) => g.tags.length);
-    const flat = [...extra, ...groups.flatMap((g) => g.tags)];
+    const flat = [...extra, ...pickerTags().filter((t) => hit(t.name))];
     const name = p.q.trim().replace(/\s+/g, " ");
     const create = o.create && name && !state.data.tags.some((t) => tagKey(t.name) === tagKey(name)) ? name : "";
-    return { extra, groups, flat, create };
+    return { extra, flat, create };
   };
   const placeholder = () => (p.ids.length ? (multiple ? __("Search tags") : "") : o.empty || __("Search or choose tags"));
   // a running budget carries a gauge icon after its name on chips, pills and list rows; a plain tag nothing, and a
@@ -2758,7 +2750,7 @@ function makeTagPicker(id, o) {
     const { extra, flat, create } = listed();
     let n = 0;
     const opt = (t) => { const i = n++; return `<div role="option" id="${id}-o${i}" data-tp-i="${i}" aria-selected="${p.ids.includes(t.id)}" class="tgpopt${kindCls(t.id)}${i === p.active ? " active" : ""}"><span>${esc(t.name)}${kindIcon(t.id)}${kindText(t.id)}</span>${CHECK_SVG}</div>`; };
-    // one flat list, no headings: the order (group, then stroke order, Ungrouped last) is the only grouping shown
+    // one flat list in stroke order, no headings
     const body = flat.map(opt).join("")
       + (create ? `<div role="option" id="${id}-o${n}" data-tp-i="${n}" data-tp-create aria-selected="false" class="tgpopt tgpcreate${n === p.active ? " active" : ""}"><span>${esc(__("Create tag “{name}”", { name: create }))}</span></div>` : "");
     const none = p.q.trim() && !flat.length ? `<p class="tgpnone">${esc(__("No tags match “{q}”.", { q: p.q.trim() }))}</p>` : !state.data.tags.length && !extra.length && !create ? `<p class="tgpnone">${esc(__("No categories yet."))}</p>` : "";
@@ -2865,7 +2857,7 @@ function makeTagPicker(id, o) {
     html, bind,
     value: () => p.ids.slice(),
     set(ids) { p.ids = multiple ? ids.filter(known) : ids.slice(0, 1); draw(); },
-    refresh: draw, // the book changed: names, groups and options follow, the field itself stays
+    refresh: draw, // the book changed: names and options follow, the field itself stays
   };
   pickers[id] = api;
   return api;
@@ -3175,9 +3167,6 @@ function openTagDialog(kind, editId) {
     (newBudget ? field("Category", `<select name="catId">${free.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")}<option value="">${esc(__("New category"))}</option></select>`) : "") +
     (t ? field("Type", `<select name="role">${roleOpts}</select>`) : `<input type="hidden" name="role" value="${esc(role)}">`) +
     field("Name", `<input name="name" required maxlength="100" placeholder="${esc(__("Food"))}" value="${t ? esc(t.name) : ""}">`, "f-name") +
-    // the group that orders the tag in tag pickers (ADR 0028); empty: Ungrouped. The groups in use are suggested.
-    field("Group", `<input name="group" maxlength="100" list="tagGroupList" autocomplete="off" placeholder="${esc(__("Ungrouped"))}" value="${t ? esc(t.group || "") : ""}">`
-      + `<datalist id="tagGroupList">${tagGroupNames().map((g) => `<option value="${esc(g)}"></option>`).join("")}</datalist>`, "f-name") +
     moneyField(N_("Limit"), "limit", t && t.limitMinor, cur, "f-budget") +
     field(N_("Period"), `<select name="preset">${presetOpts}</select>`, "f-budget") +
     // a monthly budget's amount by month (ADR 0030): one summary line; Manage opens the list. Limit is this period's entry.
@@ -3274,8 +3263,8 @@ function openTagDialog(kind, editId) {
   onSubmit(form, async (e) => {
     const f = Object.fromEntries(new FormData(e.target).entries());
     const into = newBudget && f.catId ? free.find((x) => x.id === f.catId) : null; // a budget on an existing category
-    // a budget added to an existing category keeps that category's note and group (their fields are hidden then)
-    const body = { name: into ? into.name : f.name.trim(), memo: into ? into.memo || "" : f.memo || "", group: into ? into.group || "" : (f.group || "").trim() };
+    // a budget added to an existing category keeps that category's note (its field is hidden then)
+    const body = { name: into ? into.name : f.name.trim(), memo: into ? into.memo || "" : f.memo || "" };
     if (f.role === "budget") {
       body.currency = f.limitCur; body.limitMinor = toMinor(f.limit, f.limitCur);
       body.countTransfers = f.countTransfers === "on";

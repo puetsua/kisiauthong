@@ -2,7 +2,7 @@
 # 0028 — Tag groups and the tag picker
 
 Date: 2026-11-26
-Status: accepted
+Status: accepted; the tag group was removed by ADR 0031 (the picker stays)
 
 ## Context
 
