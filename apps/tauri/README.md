@@ -33,9 +33,14 @@ apps/tauri/
 
 1. At launch the window opens the bundled server screen. With no saved server
    it asks for one address (variant B of issue #28). With one saved it never
-   shows the server form (issue #126): it shows the server's name and address
-   while it checks the server in use, then opens it in the screen's place,
-   where the web UI, or its sign-in or account setup, appears. When the check
+   shows the server form (issue #126): behind a splash of the app's icon and
+   name it checks the server in use, then opens it in the screen's place,
+   where the web UI, or its sign-in or account setup, appears (issue #163).
+   Only when that takes over 3 s does the splash give way to the server's name
+   and address with *Connecting…* and **Change server**, which also stops a
+   server page still loading; a check with no answer after 20 s counts as
+   unreachable (on Android a slow DNS lookup, such as a Tailscale name while
+   the tunnel comes up, is outside the probe's own 15 s limit). When the check
    fails it shows why, with **Retry** and **Change server**. Change server is
    the server form, filled with the saved address: Connect adds (or reuses)
    the address typed and opens it, and Cancel goes back to opening the saved

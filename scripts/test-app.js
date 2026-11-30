@@ -137,6 +137,22 @@ test("serverToOpen: the server in use, else the last used, and none only when no
   assert.strictEqual(C.serverToOpen({}), null);
 });
 
+// A stand-in clock for the screen's timers: nothing fires until tick(ms).
+function fakeClock() {
+  let now = 0, seq = 0;
+  const timers = new Map();
+  return {
+    setTimeout(fn, ms) { timers.set(++seq, { at: now + (ms || 0), fn }); return seq; },
+    clearTimeout(id) { timers.delete(id); },
+    tick(ms) {
+      now += ms;
+      for (const [id, t] of [...timers].sort((a, b) => a[1].at - b[1].at)) {
+        if (t.at <= now && timers.delete(id)) t.fn();
+      }
+    },
+  };
+}
+
 // The bundled server screen (index.html + first-run.js) in a stand-in DOM: the
 // elements and their `hidden` as index.html starts them, and the shell's
 // commands answered by `answer(cmd, args)`. Returns what a test looks at.
@@ -149,7 +165,10 @@ function openScreen(search, answer) {
       _text: "",
       get textContent() { return this._text; },
       set textContent(t) { this._text = String(t); },
-      classList: { set: new Set(), add(c) { this.set.add(c); }, remove(c) { this.set.delete(c); } },
+      classList: {
+        set: new Set(), add(c) { this.set.add(c); }, remove(c) { this.set.delete(c); },
+        toggle(c, on) { if (on) this.set.add(c); else this.set.delete(c); }, contains(c) { return this.set.has(c); },
+      },
       setAttribute(k, v) { this.attrs[k] = v; },
       removeAttribute(k) { delete this.attrs[k]; },
       append(...xs) { for (const x of xs) this._text += typeof x === "string" ? x : x.textContent; },
@@ -165,22 +184,29 @@ function openScreen(search, answer) {
     els[id].hidden = /\shidden(?=[\s>]|$)/.test(m[1]);
   }
   const calls = [];
+  let stops = 0;
   const win = {
     KstConnect: C,
     KstStrings: STRINGS,
     __TAURI_INTERNALS__: { invoke: (cmd, args) => { calls.push([cmd, args]); return answer(cmd, args); } },
+    stop() { stops++; },
   };
+  const body = element("body");
   const doc = {
     getElementById: (id) => { assert.ok(els[id], `index.html has #${id}`); return els[id]; },
     createElement: () => element(""),
     documentElement: {},
+    body,
   };
+  const clock = fakeClock();
   const src = fs.readFileSync(path.join(app, "first-run.js"), "utf8");
-  new Function("window", "document", "location", "navigator", "URL", "URLSearchParams", src)(
-    win, doc, { search: search }, { languages: ["en-US"] }, URL, URLSearchParams);
+  new Function("window", "document", "location", "navigator", "URL", "URLSearchParams", "setTimeout", "clearTimeout", src)(
+    win, doc, { search: search }, { languages: ["en-US"] }, URL, URLSearchParams, clock.setTimeout, clock.clearTimeout);
   const visible = (id) => !!els[id] && !els[id].hidden;
+  // the splash (issue #163) hides the sheet that holds every view
+  const splash = () => body.classList.contains("splash");
   const view = () => ["form", "open", "upd"].filter(visible);
-  return { els, calls, view, visible, cmds: () => calls.map((c) => c[0]) };
+  return { els, calls, view, visible, splash, clock, stops: () => stops, cmds: () => calls.map((c) => c[0]) };
 }
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)); };
 const saved = { locale: "en-US", active: "a", servers: [{ id: "a", name: "Home", url: base, lastUsed: "2026-11-20T08:00:00Z" }] };
@@ -195,6 +221,7 @@ test("launch with a saved server: no server form; the server is checked and open
   assert.deepStrictEqual(s.calls[1][1], { url: base + "api/auth/status" });
   assert.deepStrictEqual(s.calls[2][1], { id: "a", name: null, url: base, connect: true }, "its own entry, opened in the screen's place");
   assert.deepStrictEqual(s.view(), ["open"], "the form never shows");
+  assert.ok(s.splash(), "behind the splash: the server card does not show (issue #163)");
   assert.strictEqual(s.els.openTitle.textContent, "Home");
   assert.strictEqual(s.els.openUrl.textContent, base);
   assert.strictEqual(s.els.openStatus.textContent, STRINGS.en.connecting);
@@ -211,6 +238,7 @@ test("launch with an unreachable saved server: the reason, Retry and Change serv
   await settle();
   assert.deepStrictEqual(s.cmds(), ["app_state", "probe"], "nothing saved or opened");
   assert.deepStrictEqual(s.view(), ["open"]);
+  assert.ok(!s.splash(), "a failed check shows the card at once");
   assert.strictEqual(s.els.openErrTitle.textContent, STRINGS.en.unreachableTitle);
   // the whole message, with the address tried in place of {url}
   assert.strictEqual(s.els.openErrText.textContent, STRINGS.en.unreachableText.split("{url}").join(base));
@@ -265,7 +293,7 @@ test("launch: a redirect to another saved address uses that entry; a failed save
   });
   await settle();
   assert.deepStrictEqual(s.calls.slice(-1)[0], ["save_server", { id: "b", name: null, url: other.url, connect: true }], "no second entry with one address");
-  assert.ok(s.els.openChange.disabled, "the server is being opened");
+  assert.ok(!s.els.openChange.disabled, "Change server stays usable while the server's page loads (issue #163)");
   fail = true;
   s.els.openRetry.on.click();
   await settle();
@@ -290,6 +318,77 @@ test("launch: a redirect to another saved address uses that entry; a failed save
   assert.deepStrictEqual(s2.view(), ["form"]);
   assert.ok(!s2.els.cancel.disabled && s2.visible("err"));
   assert.deepStrictEqual(s2.cmds().slice(n), [], "nothing more asked");
+});
+
+test("launch: a splash, the server card only once opening takes long; a check without an answer ends (issue #163)", async () => {
+  // the check does not answer (a slow DNS lookup on Android)
+  let s = openScreen("", (cmd) => cmd === "app_state" ? Promise.resolve(saved)
+    : cmd === "probe" ? new Promise(() => {}) : Promise.resolve(null));
+  await settle();
+  assert.ok(s.splash(), "the icon and name alone");
+  s.clock.tick(2999);
+  assert.ok(s.splash());
+  s.clock.tick(1);
+  assert.ok(!s.splash(), "after 3 s the card shows");
+  assert.deepStrictEqual(s.view(), ["open"]);
+  assert.strictEqual(s.els.openStatus.textContent, STRINGS.en.connecting);
+  assert.ok(s.visible("openChange") && !s.els.openChange.disabled, "with a way out");
+  assert.ok(s.els.openRetry.hidden);
+  s.clock.tick(17000);
+  await settle();
+  assert.strictEqual(s.els.openErrTitle.textContent, STRINGS.en.unreachableTitle, "20 s without an answer: unreachable");
+  assert.ok(s.visible("openRetry") && s.visible("openErr"));
+  assert.strictEqual(s.els.openStatus.textContent, "");
+  assert.deepStrictEqual(s.cmds(), ["app_state", "probe"]);
+  // Retry: the card, not the splash
+  s.els.openRetry.on.click();
+  await settle();
+  assert.ok(!s.splash() && s.els.openErr.hidden);
+  assert.strictEqual(s.els.openStatus.textContent, STRINGS.en.connecting);
+
+  // the check passes, but the server's page is slow to load: the screen is
+  // still shown, so after 3 s the card, and Change server stops that load
+  s = openScreen("", (cmd, args) => cmd === "app_state" ? Promise.resolve(saved)
+    : cmd === "probe" ? Promise.resolve(reachable(args.url)) : Promise.resolve(null));
+  await settle();
+  assert.deepStrictEqual(s.cmds(), ["app_state", "probe", "save_server"]);
+  assert.ok(s.splash());
+  s.clock.tick(3000);
+  assert.ok(!s.splash());
+  assert.strictEqual(s.els.openStatus.textContent, STRINGS.en.connecting);
+  assert.ok(!s.els.openChange.disabled);
+  s.els.openChange.on.click();
+  assert.strictEqual(s.stops(), 1, "the page still loading is stopped");
+  assert.deepStrictEqual(s.view(), ["form"]);
+  assert.strictEqual(s.els.url.value, base);
+
+  // the server opens quickly: the splash is all that was ever shown
+  s = openScreen("", (cmd, args) => cmd === "app_state" ? Promise.resolve(saved)
+    : cmd === "probe" ? Promise.resolve(reachable(args.url)) : Promise.resolve(null));
+  await settle();
+  assert.ok(s.splash() && s.stops() === 0);
+
+  // Connect on the server form gives up on a check without an answer too
+  let answerNow = false;
+  s = openScreen("?mode=add", (cmd) => cmd === "app_state" ? Promise.resolve(saved)
+    : cmd === "probe" ? (answerNow ? Promise.resolve({ error: "connect" }) : new Promise(() => {})) : Promise.resolve(null));
+  await settle();
+  assert.ok(!s.splash(), "no splash outside the launch");
+  s.els.url.value = "https://books.example.org/";
+  s.els.form.on.submit({ preventDefault() {} });
+  await settle();
+  assert.ok(s.els.go.disabled);
+  s.clock.tick(20000);
+  await settle();
+  assert.ok(!s.els.go.disabled && s.visible("err"));
+  assert.strictEqual(s.els.errTitle.textContent, STRINGS.en.unreachableTitle);
+});
+
+test("the launch card wraps a long host name at any font size (issue #163)", () => {
+  const css = fs.readFileSync(path.join(app, "style.css"), "utf8");
+  assert.match(css, /\.sheet h1,#openUrl\{overflow-wrap:anywhere\}/);
+  assert.match(css, /body\.splash \.formpane\{display:none\}/);
+  assert.match(css, /\.ghostbtn:disabled\{/, "a disabled ghost button looks disabled");
 });
 
 test("first run and Settings → Servers still show the server form (issue #126)", async () => {
