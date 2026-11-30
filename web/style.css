@@ -323,7 +323,8 @@ dialog textarea{width:100%;padding:10px;border:1px solid var(--fieldline);border
 .famt{flex:none;font-variant-numeric:tabular-nums;font-weight:600;text-align:right;padding-left:8px}
 .famt.in{color:var(--amt-in)}
 .famt.move{color:var(--muted);font-weight:500}
-/* Settings → Appearance → Spending and income (issue #66), the Transactions list only (.amtstyle):
+/* Settings → Appearance → Spending and income (issue #66), transaction lists inside .amtstyle (Transactions,
+   an external account's page, the dashboard's Recent transactions, issue no. 161):
    both (default) signs and colors, sign = + / − without color, color = color without a visible sign.
    --amt-out is spending, kept apart from --red (over budget, danger); --amt-in is income, apart from
    --pos (good). Both are theme tokens (issue #85). In color the sign is still inline

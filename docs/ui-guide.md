@@ -612,7 +612,8 @@ Issue #127, ADR 0028. One control for choosing tags. A screen puts its
   inside its digits), or plain. Never parse displayed amounts back; a search
   that matches them treats any white space as a plain space.
 - Negative is shown with a minus; income in `--amt-in` where direction matters.
-- The Transactions list (rows and each day's net, inside `.amtstyle`) follows
+- The Transactions list and the dashboard's Recent transactions widget (issue
+  #161) (rows and each day's net, inside `.amtstyle`) follow
   Settings → Appearance → Spending and income (issue #66), set as
   `data-amounts` on `<html>`: `both` (default) signs plus `--amt-in` for income
   and `--amt-out` for spending, `sign` only + / − in ink, `color` only the colors.
@@ -620,7 +621,8 @@ Issue #127, ADR 0028. One control for choosing tags. A screen puts its
   `font-size:0` (not `display:none`, not out of flow), so screen readers and
   copied text keep it on the same line. Transfers
   between own accounts stay `--muted` with no sign in every mode. The account
-  page, category and reserve totals and the dashboard keep their own rules.
+  page, category and reserve totals and the rest of the dashboard keep their
+  own rules.
 - Dates the user thinks in: `dayLabel(iso)`; periods: `periodLabel()`.
 - Versions have no `v` prefix: `0.2.0`, `0.2.0-1118-c22ff51`, as in the
   release tags (ADR 0009).
