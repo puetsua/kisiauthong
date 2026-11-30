@@ -10,8 +10,9 @@ import (
 )
 
 // Tag groups are removed (issue #166, ADR 0031): migration 21 drops tags.tag_group
-// and every group saved with it, keeping the tags. A client, an MCP call or a merge
-// log from before still works: the group it carries is ignored.
+// and every group saved with it, keeping the tags. A REST request or a merge log from
+// before still works: the group it carries is ignored. MCP arguments are checked
+// strictly, so create_tag rejects a group.
 
 func TestMigrationDropsTagGroup(t *testing.T) {
 	s := openTestStore(t)
@@ -102,6 +103,9 @@ func TestMCPTagGroupGone(t *testing.T) {
 	b := addTestUser(t, s, "alice", false)
 	if _, err := toolCreateTag(b, json.RawMessage(`{"name":"Coffee"}`)); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := toolCreateTag(b, json.RawMessage(`{"name":"Tea","group":"Food"}`)); err == nil {
+		t.Fatal("create_tag accepted a group")
 	}
 	out, err := toolListTags(b, nil)
 	if err != nil {

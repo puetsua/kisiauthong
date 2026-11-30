@@ -23,8 +23,8 @@ form, labelled 分組 with the placeholder 未分組. The owner did not want it.
   deleted with it; nothing else changes.
 - **API:** `group` leaves the Tag and TagView schemas, the state, the export
   and the MCP `create_tag` and `list_tags` tools.
-- **Old data and clients still work:** a request that still sends `group`
-  is accepted and the field ignored. A tag merge logged before the upgrade,
+- **Old data and pages still work:** a REST request that still sends
+  `group` is accepted and the field ignored. A tag merge logged before the upgrade,
   with groups in its log, still undoes.
 
 ## Consequences
