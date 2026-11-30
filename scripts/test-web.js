@@ -574,10 +574,14 @@ test("spending and income display (#66): the list's signs sit in their own span,
   assert.match(html, /<span class="fnet"><span class="in"><span class="asign">\+<\/span>TWD 1,170<\/span><\/span>/);
   assert.match(html, /<span class="fnet"><span class="out"><span class="asign">−<\/span>TWD 565<\/span><\/span>/);
   assert.strictEqual(strip(t.dayNet(t.state.data.transactions.filter((x) => x.date === "2026-11-16"))), "−TWD 565", "the text form keeps its sign");
-  // only the Transactions list takes the style; the account page keeps its signs and colors
+  // the Transactions list and the dashboard's Recent transactions take the style (#161);
+  // the account page keeps its signs and colors
   const v = view();
   t.screenTransactions(v);
   assert.match(v.innerHTML, /<div id="txnResults" class="amtstyle"><\/div>/);
+  const recent = t.widgetBody("recent", { id: "r1", type: "recent", rows: 50 });
+  assert.match(recent, /^<div class="amtstyle"><details class="fday"/, "Recent transactions: the day feed inside .amtstyle");
+  assert.match(strip(recent), /<span class="famt out"><span class="asign">−<\/span>TWD 120<\/span>/, "its rows are the same markup as on Transactions");
   location.hash = "#acct?id=a1";
   const av = view();
   t.screenAcct(av);

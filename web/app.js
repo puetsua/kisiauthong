@@ -26,7 +26,7 @@ const openDays = () => (state.general && state.general.openDays) || 7;
 const WIDTH_L = { default: N_("Default"), wide: N_("Wide"), full: N_("Full width") };
 const pageWidth = () => (state.general && WIDTH_L[state.general.pageWidth] ? state.general.pageWidth : "default");
 const applyPageWidth = () => { document.documentElement.dataset.width = pageWidth(); };
-// How the Transactions list marks spending and income (Settings → Display, issue #66): "both" a sign
+// How the Transactions list and the dashboard's Recent transactions (issue #161) mark spending and income (Settings → Display, issue #66): "both" a sign
 // and a color, "sign" only + / −, "color" only a color. The sign stays in the page as hidden text in
 // "color" (at font-size 0), so screen readers and copied text keep it; CSS on html[data-amounts] does the rest.
 const AMTSTYLE_L = { both: N_("Signs and color"), sign: N_("Signs only (+ / −)"), color: N_("Color only") };
@@ -457,7 +457,8 @@ function widgetBody(type, o) {
     }
     case "recent": {
       const list = d.transactions.filter((t) => t.state === "posted").sort(byNewest).slice(0, rows);
-      return list.length ? feedHTML(list) : `<p class="muted">${esc(__("No transactions yet."))}</p>`;
+      // .amtstyle: the rows and day nets follow Settings → Spending and income as on Transactions (issue #161)
+      return list.length ? `<div class="amtstyle">${feedHTML(list)}</div>` : `<p class="muted">${esc(__("No transactions yet."))}</p>`;
     }
   }
   return "";
