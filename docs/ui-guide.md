@@ -280,8 +280,8 @@ Check every UI change at 390×844 and 360 wide as well as on desktop.
   above a white sheet on phones; one address field, a hint with an example,
   a red `.errbox` naming what went wrong and the address tried, and Connect.
   At launch with a saved server it is a splash, the brand panel alone, while
-  the server opens; the server card (name, address, Connecting…, Change
-  server) shows only after 3 s or on an error (issue #163). Long host names
+  the server opens; after 3 s it shows Connecting… and Change server, and the
+  server's name and address only with an error, beside Retry (issue #163). Long host names
   wrap inside the sheet. It copies the `:root` tokens of `web/style.css` (checked by
   `scripts/test-app.js`).
 - **Dashboard**: widgets in `.dashgrid`, full or half width, user-arranged

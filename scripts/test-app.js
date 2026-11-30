@@ -222,7 +222,8 @@ test("launch with a saved server: no server form; the server is checked and open
   assert.deepStrictEqual(s.calls[2][1], { id: "a", name: null, url: base, connect: true }, "its own entry, opened in the screen's place");
   assert.deepStrictEqual(s.view(), ["open"], "the form never shows");
   assert.ok(s.splash(), "behind the splash: the server card does not show (issue #163)");
-  assert.strictEqual(s.els.openTitle.textContent, "Home");
+  assert.ok(!s.visible("openTitle") && !s.visible("openUrl"), "connecting: no server name or address (issue #163)");
+  assert.strictEqual(s.els.openTitle.textContent, "Home", "kept for an error");
   assert.strictEqual(s.els.openUrl.textContent, base);
   assert.strictEqual(s.els.openStatus.textContent, STRINGS.en.connecting);
   assert.ok(s.els.openRetry.hidden && s.els.openErr.hidden);
@@ -239,6 +240,9 @@ test("launch with an unreachable saved server: the reason, Retry and Change serv
   assert.deepStrictEqual(s.cmds(), ["app_state", "probe"], "nothing saved or opened");
   assert.deepStrictEqual(s.view(), ["open"]);
   assert.ok(!s.splash(), "a failed check shows the card at once");
+  assert.ok(s.visible("openTitle") && s.visible("openUrl"), "with an error: which server failed (issue #163)");
+  assert.strictEqual(s.els.openTitle.textContent, "Home");
+  assert.strictEqual(s.els.openUrl.textContent, base);
   assert.strictEqual(s.els.openErrTitle.textContent, STRINGS.en.unreachableTitle);
   // the whole message, with the address tried in place of {url}
   assert.strictEqual(s.els.openErrText.textContent, STRINGS.en.unreachableText.split("{url}").join(base));
@@ -251,6 +255,7 @@ test("launch with an unreachable saved server: the reason, Retry and Change serv
   await settle();
   assert.deepStrictEqual(s.cmds().slice(2), ["probe", "save_server"]);
   assert.ok(s.els.openErr.hidden);
+  assert.ok(!s.visible("openTitle") && !s.visible("openUrl"), "connecting again: no name or address");
   // Change server: the form, filled with the saved address; Cancel goes back to opening it
   s.els.openChange.on.click();
   assert.deepStrictEqual(s.view(), ["form"]);
@@ -332,18 +337,21 @@ test("launch: a splash, the server card only once opening takes long; a check wi
   assert.ok(!s.splash(), "after 3 s the card shows");
   assert.deepStrictEqual(s.view(), ["open"]);
   assert.strictEqual(s.els.openStatus.textContent, STRINGS.en.connecting);
+  assert.ok(!s.visible("openTitle") && !s.visible("openUrl"), "Connecting… without the server's host or address");
   assert.ok(s.visible("openChange") && !s.els.openChange.disabled, "with a way out");
   assert.ok(s.els.openRetry.hidden);
   s.clock.tick(17000);
   await settle();
   assert.strictEqual(s.els.openErrTitle.textContent, STRINGS.en.unreachableTitle, "20 s without an answer: unreachable");
   assert.ok(s.visible("openRetry") && s.visible("openErr"));
+  assert.ok(s.visible("openTitle") && s.visible("openUrl"), "the error names the server");
   assert.strictEqual(s.els.openStatus.textContent, "");
   assert.deepStrictEqual(s.cmds(), ["app_state", "probe"]);
   // Retry: the card, not the splash
   s.els.openRetry.on.click();
   await settle();
   assert.ok(!s.splash() && s.els.openErr.hidden);
+  assert.ok(!s.visible("openTitle") && !s.visible("openUrl"), "Retry: connecting, so no name or address");
   assert.strictEqual(s.els.openStatus.textContent, STRINGS.en.connecting);
 
   // the check passes, but the server's page is slow to load: the screen is
@@ -356,6 +364,7 @@ test("launch: a splash, the server card only once opening takes long; a check wi
   s.clock.tick(3000);
   assert.ok(!s.splash());
   assert.strictEqual(s.els.openStatus.textContent, STRINGS.en.connecting);
+  assert.ok(!s.visible("openTitle") && !s.visible("openUrl"));
   assert.ok(!s.els.openChange.disabled);
   s.els.openChange.on.click();
   assert.strictEqual(s.stops(), 1, "the page still loading is stopped");
@@ -367,6 +376,14 @@ test("launch: a splash, the server card only once opening takes long; a check wi
     : cmd === "probe" ? Promise.resolve(reachable(args.url)) : Promise.resolve(null));
   await settle();
   assert.ok(s.splash() && s.stops() === 0);
+
+  // a server saved without a name: the error's title is its host
+  s = openScreen("", (cmd) => cmd === "app_state" ? Promise.resolve({ locale: "en", active: "a", servers: [{ id: "a", url: base }] })
+    : cmd === "probe" ? Promise.resolve({ error: "connect" }) : Promise.resolve(null));
+  await settle();
+  assert.ok(s.visible("openTitle") && s.visible("openUrl"));
+  assert.strictEqual(s.els.openTitle.textContent, new URL(base).host);
+  assert.strictEqual(s.els.openUrl.textContent, base);
 
   // Connect on the server form gives up on a check without an answer too
   let answerNow = false;

@@ -36,9 +36,9 @@ apps/tauri/
    shows the server form (issue #126): behind a splash of the app's icon and
    name it checks the server in use, then opens it in the screen's place,
    where the web UI, or its sign-in or account setup, appears (issue #163).
-   Only when that takes over 3 s does the splash give way to the server's name
-   and address with *Connecting…* and **Change server**, which also stops a
-   server page still loading; a check with no answer after 20 s counts as
+   Only when that takes over 3 s does the splash give way to *Connecting…* and
+   **Change server**, which also stops a server page still loading (the
+   server's name and address show only with an error); a check with no answer after 20 s counts as
    unreachable (on Android a slow DNS lookup, such as a Tailscale name while
    the tunnel comes up, is outside the probe's own 15 s limit). When the check
    fails it shows why, with **Retry** and **Change server**. Change server is

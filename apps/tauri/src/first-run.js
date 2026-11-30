@@ -121,14 +121,24 @@
     // on success the shell navigates away; the button keeps saying Connecting… until then
   }
 
+  // the launch card's server name (else its host) and address
+  function whichServer(on) {
+    $("openTitle").hidden = !on;
+    $("openUrl").hidden = !on;
+  }
+
   // At launch with a saved server (issue #126): check it and open it in the
   // screen's place, as Connect would, but without the form. A server that
   // cannot be reached keeps this view, with the reason, Retry and Change server.
   // quiet (the launch itself): behind the splash, see SLOW_MS.
+  // While it connects the card is only Connecting… and Change server: the
+  // server's name and address show with an error, where they tell the user
+  // which server failed (issue #163).
   async function openSaved(quiet) {
     const n = ++attempt;
     show("open");
     splash(!!quiet);
+    whichServer(false);
     $("openErr").hidden = true;
     $("openRetry").hidden = true;
     $("openChange").disabled = false;
@@ -151,6 +161,7 @@
       if (n !== attempt) return;
     }
     splash(false);
+    whichServer(true);
     $("openChange").disabled = false;
     $("openStatus").textContent = "";
     fillError("openErr", r.kind, r.url || opening.url);
