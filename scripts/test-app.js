@@ -349,7 +349,7 @@ test("launch: a splash, the server card only once opening takes long; a check wi
   assert.strictEqual(s.els.openErrTitle.textContent, STRINGS.en.unreachableTitle, "20 s without an answer: unreachable");
   assert.ok(s.visible("openRetry") && s.visible("openErr"));
   assert.ok(!namesServer(s), "no answer: the error message, Retry and Change server only");
-  assert.ok(s.els.openErrText.textContent.includes(base), "the message holds the address tried");
+  assert.strictEqual(s.els.openErrText.textContent, STRINGS.en.unreachableText.split("{url}").join(base), "the message holds the address tried");
   assert.strictEqual(s.els.openStatus.textContent, "");
   assert.deepStrictEqual(s.cmds(), ["app_state", "probe"]);
   // Retry: the card, not the splash
