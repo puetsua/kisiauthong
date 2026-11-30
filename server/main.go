@@ -80,9 +80,6 @@ func stateView(d *Data, today string, curOrder []string) map[string]interface{} 
 		if t.Memo != "" {
 			m["memo"] = t.Memo // the user's own note (issue #42)
 		}
-		if t.Group != "" {
-			m["group"] = t.Group // orders it in tag pickers (ADR 0028)
-		}
 		if t.LimitMinor != nil { // the current period, with the amount in effect for it (ADR 0030)
 			for k, v := range budgetFields(d, t, today, today) {
 				m[k] = v

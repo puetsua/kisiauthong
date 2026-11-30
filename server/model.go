@@ -89,7 +89,6 @@ type Tag struct {
 	CycleEnd   string `json:"cycleEnd,omitempty"`   // "range" budgets only
 	Currency   string `json:"currency,omitempty"`   // a budget's currency
 	Memo       string `json:"memo,omitempty"`       // the user's own free-text note (issue #42)
-	Group      string `json:"group,omitempty"`      // orders it in tag pickers; "" = ungrouped (ADR 0028)
 	// CountTransfers: a budget also counts transfers between own accounts that carry the tag (ADR 0029)
 	CountTransfers bool `json:"countTransfers,omitempty"`
 	// Amounts: a monthly budget's amount by month, sorted (ADR 0030); LimitMinor is the latest one

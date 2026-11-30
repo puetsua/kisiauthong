@@ -48,7 +48,7 @@ sandbox.window = sandbox;
 vm.createContext(sandbox);
 vm.runInContext(read("i18n.js"), sandbox, { filename: "i18n.js" });
 vm.runInContext(read("theme.js"), sandbox, { filename: "theme.js" });
-vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, tagGroups, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML };", sandbox, { filename: "app.js" });
+vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML };", sandbox, { filename: "app.js" });
 const t = sandbox.__t;
 
 // made-up data: today is 2026-11-18; one own account with a reserve, two scheduled rows out and one in
@@ -1385,14 +1385,14 @@ test("the test runner (#91): a test that never settles fails the run and is name
   assert.match(r.stdout, /2 tests passed/);
 });
 
-test("tag picker (#127): groups in stroke order, Ungrouped last; names in stroke order", () => {
+test("tag picker (#127, #166): one list, names in stroke order, a group left on a tag ignored", () => {
   const was = t.state.data.tags;
-  t.state.data.tags = [{ id: "g1", name: "晚餐", group: "飲食" }, { id: "g2", name: "交通" }, { id: "g3", name: "早餐", group: "飲食" }, { id: "g4", name: "高鐵", group: "交通費" },
-    { id: "g5", name: "一般" }, { id: "g6", name: "午餐", group: "飲食" }, { id: "g7", name: "Rent", group: "Home" }];
+  t.state.data.tags = [{ id: "g1", name: "晚餐" }, { id: "g2", name: "Rent", group: "Home" }, { id: "g3", name: "早餐" }, { id: "g4", name: "高鐵" },
+    { id: "g5", name: "一般" }, { id: "g6", name: "午餐", group: "飲食" }, { id: "g8", name: "早餐" }];
   try {
-    const order = t.tagGroups().map((g) => `${g.group || "-"}: ${g.tags.map((x) => x.name).join(" ")}`);
-    // stroke counts: 午 4, 早 6, 晚 11; 交 6 (交通費) before 飲 12 (飲食); Latin after Han; ungrouped last
-    assert.deepStrictEqual([...order], ["交通費: 高鐵", "飲食: 午餐 早餐 晚餐", "Home: Rent", "-: 一般 交通"]);
+    // stroke counts: 一 1, 午 4, 早 6, 高 10, 晚 11; Latin after Han; the same name in id order
+    assert.deepStrictEqual([...t.pickerTags().map((x) => x.id)], ["g5", "g6", "g3", "g8", "g4", "g1", "g2"]);
+    assert.deepStrictEqual([...t.state.data.tags.map((x) => x.id)], ["g1", "g2", "g3", "g4", "g5", "g6", "g8"], "the book's own order is left alone");
   } finally { t.state.data.tags = was; }
 });
 
@@ -1408,7 +1408,7 @@ test("tag picker (#127): Recently used is the tags of the latest entries, newest
 
 test("tag picker (#127): chips in picked order, one flat list, search, Create tag, no pre-selection", () => {
   const was = { tags: t.state.data.tags, txns: t.state.data.transactions };
-  t.state.data.tags = [{ id: "g1", name: "早餐", group: "飲食" }, { id: "g2", name: "晚餐", group: "飲食" }, { id: "g3", name: "代墊" }];
+  t.state.data.tags = [{ id: "g1", name: "早餐" }, { id: "g2", name: "晚餐" }, { id: "g3", name: "代墊" }];
   t.state.data.transactions = [];
   try {
     const tp = t.makeTagPicker("tpx", { ids: ["g2", "g1", "g-gone"], label: "Tags", create: true, recent: true });
@@ -1419,14 +1419,15 @@ test("tag picker (#127): chips in picked order, one flat list, search, Create ta
     assert.deepStrictEqual([...tp.value()], ["g2", "g1"]);
     assert.match(html, /<input id="tpx-q" class="tgpq" type="text" role="combobox" aria-expanded="false" aria-controls="tpx-lb"/);
     assert.match(html, /<div role="listbox" id="tpx-lb" aria-multiselectable="true"/);
-    assert.match(html, /<div role="listbox" id="tpx-lb" aria-multiselectable="true" aria-label="Tags"><div role="option" id="tpx-o0" data-tp-i="0" aria-selected="true" class="tgpopt"><span>早餐<\/span>/,
-      "one flat list: the group's tags first, in stroke order");
-    assert.match(html, /<div role="option" id="tpx-o1" [^>]*><span>晚餐<\/span>.*<div role="option" id="tpx-o2" data-tp-i="2" aria-selected="false" class="tgpopt"><span>代墊<\/span>/, "then the ungrouped ones");
-    assert.doesNotMatch(html, /tgpghead|role="group" aria-labelledby="tpx-g|>飲食<|>Ungrouped</, "no group or type headings in the list");
+    // stroke counts: 代 5, 早 6, 晚 11
+    assert.match(html, /<div role="listbox" id="tpx-lb" aria-multiselectable="true" aria-label="Tags"><div role="option" id="tpx-o0" data-tp-i="0" aria-selected="false" class="tgpopt"><span>代墊<\/span>/,
+      "one flat list in stroke order");
+    assert.match(html, /<div role="option" id="tpx-o1" data-tp-i="1" aria-selected="true" class="tgpopt"><span>早餐<\/span>.*<div role="option" id="tpx-o2" data-tp-i="2" aria-selected="true" class="tgpopt"><span>晚餐<\/span>/);
+    assert.doesNotMatch(html, /tgpghead|role="group" aria-labelledby="tpx-g/, "no headings in the list");
     assert.doesNotMatch(html, /class="tgpopt active"/, "nothing highlighted before the user moves");
     assert.match(html, /class="tgprecent" id="tpx-recent" role="group" aria-labelledby="tpx-rl" hidden>/, "no Recently used row without history");
     assert.doesNotMatch(html, /Create tag/, "nothing to create while nothing is typed");
-    // a search: matching names in their groups, then Create for a name no tag has
+    // a search: the matching names, then Create for a name no tag has
     const list = $el("#tpx-list"), q = $el("#tpx-q");
     let typed;
     q.addEventListener = (ev, fn) => { if (ev === "input") typed = fn; };
@@ -1446,13 +1447,12 @@ test("tag picker (#127): chips in picked order, one flat list, search, Create ta
     t.setLang("zh-TW");
     const plain = strip(t.makeTagPicker("tpy", { ids: [], ariaLabel: "x" }).html());
     assert.match(plain, /placeholder="搜尋或選擇標籤"/);
-    assert.doesNotMatch(plain, /未分組/, "Ungrouped is the tag form's word only, not a heading in the list");
   } finally { t.setLang("en"); Object.assign(t.state.data, { tags: was.tags, transactions: was.txns }); }
 });
 
 test("tag picker (#127): the add form and the template dialog use it, with Recently used", () => {
   const was = { tags: t.state.data.tags, txns: t.state.data.transactions };
-  t.state.data.tags = [{ id: "g1", name: "Food", group: "Daily" }, { id: "g2", name: "Rent" }];
+  t.state.data.tags = [{ id: "g1", name: "Food" }, { id: "g2", name: "Rent" }];
   t.state.data.transactions = [{ id: "x1", fromAccountId: "a1", toAccountId: "acc-external", amountMinor: 100, currency: "TWD", date: "2026-11-17", state: "posted", createdAt: "2026-11-17T01:00:00Z", tagIds: ["g2"] }];
   try {
     const html = read("index.html");
@@ -1468,7 +1468,7 @@ test("tag picker (#127): the add form and the template dialog use it, with Recen
 
 test("tag picker (#127): the Transactions tag filter picks one tag or Uncategorised, never creates", () => {
   const was = { tags: t.state.data.tags, filter: t.state.filter };
-  t.state.data.tags = [{ id: "g1", name: "Food", group: "Daily" }];
+  t.state.data.tags = [{ id: "g1", name: "Food" }];
   try {
     location.hash = "#transactions";
     t.state.filter = { q: "", account: "", type: "", tag: "" };
@@ -1511,18 +1511,17 @@ test("tag picker (#127): running budgets carry a gauge icon after the name; plai
   } finally { t.setLang("en"); Object.assign(t.state.data, { tags: was.tags, transactions: was.txns }); }
 });
 
-test("tag groups (#127): the category form has a Group field with the groups in use, empty for Ungrouped", () => {
+test("tag groups removed (#166): the category form has no Group field", () => {
   const was = t.state.data.tags;
-  t.state.data.tags = [{ id: "g1", name: "Lunch", group: "Food & drink" }, { id: "g2", name: "Taxi" }];
+  t.state.data.tags = [{ id: "g1", name: "Lunch", group: "Food & drink" }];
   try {
     const body = () => $el("#dialogBody").innerHTML;
     t.openTagDialog(null, "g1");
-    assert.match(body(), /<label class="f-name"><span>Group<\/span><input name="group" maxlength="100" list="tagGroupList" autocomplete="off" placeholder="Ungrouped" value="Food &amp; drink"><datalist id="tagGroupList"><option value="Food &amp; drink"><\/option><\/datalist><\/label>/);
-    t.openTagDialog(null, "g2");
-    assert.match(body(), /placeholder="Ungrouped" value="">/, "an ungrouped tag: the field is empty");
+    assert.match(body(), /<input name="name" required maxlength="100" placeholder="Food" value="Lunch">/);
+    assert.doesNotMatch(body(), /name="group"|tagGroupList|Ungrouped|Food &amp; drink/, "a group left on a tag is not shown");
     t.setLang("zh-TW");
     t.openTagDialog("category");
-    assert.match(body(), /<span>分組<\/span><input name="group" maxlength="100" list="tagGroupList" autocomplete="off" placeholder="未分組" value="">/);
+    assert.doesNotMatch(body(), /分組/);
   } finally { t.setLang("en"); t.state.data.tags = was; }
 });
 
@@ -2468,7 +2467,7 @@ later.push(["budget dialog (ADR 0030): one summary line; Manage opens the amount
     fire($el("#amtDone"), "click");
     assert.strictEqual(sub.open, false);
     // saved: the whole list goes with Limit as this month's amount
-    form.fields = { role: "budget", name: "生活費", group: "", memo: "", limit: "8000", limitCur: "TWD", preset: "monthly:1", anchor: "" };
+    form.fields = { role: "budget", name: "生活費", memo: "", limit: "8000", limitCur: "TWD", preset: "monthly:1", anchor: "" };
     await form.listeners.submit[0]({ preventDefault: () => {}, target: form });
     const [method, path, body] = sent[sent.length - 1];
     assert.deepStrictEqual([method, path, body.limitMinor, body.cycle], ["PUT", "/api/tags/b1", 800000, "monthly"]);
@@ -2485,13 +2484,13 @@ later.push(["budget dialog (ADR 0030): one summary line; Manage opens the amount
     // a weekly budget has no history: nothing is sent for it
     el = fresh("Coffee"); el.preset.value = "weekly:1"; el.unit.value = "weekly";
     t.openTagDialog(null, "b2");
-    form.fields = { role: "budget", name: "Coffee", group: "", memo: "", limit: "500", limitCur: "TWD", preset: "weekly:1", anchor: "" };
+    form.fields = { role: "budget", name: "Coffee", memo: "", limit: "500", limitCur: "TWD", preset: "weekly:1", anchor: "" };
     await form.listeners.submit[0]({ preventDefault: () => {}, target: form });
     assert.strictEqual(sent[sent.length - 1][2].amounts, undefined);
     // a new monthly budget without Manage: the server starts the history from Limit
     el = fresh("[TEST] New"); el.catId = control("");
     t.openTagDialog("budget");
-    form.fields = { role: "budget", catId: "", name: "[TEST] New", group: "", memo: "", limit: "3000", limitCur: "TWD", preset: "monthly:1", anchor: "" };
+    form.fields = { role: "budget", catId: "", name: "[TEST] New", memo: "", limit: "3000", limitCur: "TWD", preset: "monthly:1", anchor: "" };
     await form.listeners.submit[0]({ preventDefault: () => {}, target: form });
     assert.deepStrictEqual([sent[sent.length - 1][1], sent[sent.length - 1][2].amounts], ["/api/tags", undefined]);
     // a new monthly budget with a past month: Limit is this month's entry, September 6,000 before it
@@ -2502,7 +2501,7 @@ later.push(["budget dialog (ADR 0030): one summary line; Manage opens the amount
     assert.match(rows(), /From Nov 2026 <span class="chip">Current<\/span><\/span><input[^>]* value="10000"/, "Limit is the first entry");
     add("2026-09", "6000");
     assert.match(summary(), /1 amount change\(s\)<small>Latest: from November 2026, TWD 10,000 \(before: TWD 6,000\)/);
-    form.fields = { role: "budget", catId: "", name: "[TEST] New", group: "", memo: "", limit: "10000", limitCur: "TWD", preset: "monthly:1", anchor: "" };
+    form.fields = { role: "budget", catId: "", name: "[TEST] New", memo: "", limit: "10000", limitCur: "TWD", preset: "monthly:1", anchor: "" };
     await form.listeners.submit[0]({ preventDefault: () => {}, target: form });
     assert.deepStrictEqual([sent[sent.length - 1][0], sent[sent.length - 1][1], sent[sent.length - 1][2].amounts],
       ["POST", "/api/tags", [{ from: "2026-09", amountMinor: 600000 }, { from: "2026-11", amountMinor: 1000000 }]]);

@@ -124,7 +124,7 @@ func sameTag(a, b Tag) bool {
 	return a.ID == b.ID && a.Name == b.Name && (a.LimitMinor == nil) == (b.LimitMinor == nil) &&
 		(a.LimitMinor == nil || *a.LimitMinor == *b.LimitMinor) && a.Cycle == b.Cycle && a.CycleEvery == b.CycleEvery &&
 		a.CycleStart == b.CycleStart && a.CycleEnd == b.CycleEnd && a.Currency == b.Currency &&
-		a.Memo == b.Memo && a.Group == b.Group && a.CountTransfers == b.CountTransfers &&
+		a.Memo == b.Memo && a.CountTransfers == b.CountTransfers &&
 		// a merge logged before migration 20 has no amounts: nothing to compare (ADR 0030)
 		(a.Amounts == nil || b.Amounts == nil || slices.Equal(a.Amounts, b.Amounts))
 }
@@ -336,11 +336,11 @@ func execTx(tx *sql.Tx, uid, q string, args ...interface{}) error {
 func writeTagRow(tx *sql.Tx, uid string, t Tag, insert bool) error {
 	var err error
 	if insert {
-		err = execTx(tx, uid, `INSERT INTO tags(user_id,id,name,limit_minor,cycle,cycle_every,cycle_start,cycle_end,currency,memo,tag_group,count_transfers) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
-			t.ID, t.Name, n64(t.LimitMinor), t.Cycle, t.CycleEvery, t.CycleStart, t.CycleEnd, t.Currency, t.Memo, t.Group, b2i(t.CountTransfers))
+		err = execTx(tx, uid, `INSERT INTO tags(user_id,id,name,limit_minor,cycle,cycle_every,cycle_start,cycle_end,currency,memo,count_transfers) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+			t.ID, t.Name, n64(t.LimitMinor), t.Cycle, t.CycleEvery, t.CycleStart, t.CycleEnd, t.Currency, t.Memo, b2i(t.CountTransfers))
 	} else {
-		_, err = tx.Exec(`UPDATE tags SET name=?,limit_minor=?,cycle=?,cycle_every=?,cycle_start=?,cycle_end=?,currency=?,memo=?,tag_group=?,count_transfers=? WHERE user_id=? AND id=?`,
-			t.Name, n64(t.LimitMinor), t.Cycle, t.CycleEvery, t.CycleStart, t.CycleEnd, t.Currency, t.Memo, t.Group, b2i(t.CountTransfers), uid, t.ID)
+		_, err = tx.Exec(`UPDATE tags SET name=?,limit_minor=?,cycle=?,cycle_every=?,cycle_start=?,cycle_end=?,currency=?,memo=?,count_transfers=? WHERE user_id=? AND id=?`,
+			t.Name, n64(t.LimitMinor), t.Cycle, t.CycleEvery, t.CycleStart, t.CycleEnd, t.Currency, t.Memo, b2i(t.CountTransfers), uid, t.ID)
 	}
 	if err != nil {
 		return err
