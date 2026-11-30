@@ -405,6 +405,7 @@ test("the launch card wraps a long host name at any font size (issue #163)", () 
   const css = fs.readFileSync(path.join(app, "style.css"), "utf8");
   assert.match(css, /\.sheet h1,#openUrl\{overflow-wrap:anywhere\}/);
   assert.match(css, /body\.splash \.formpane\{display:none\}/);
+  assert.match(css, /@media \(max-width:800px\)\{[^]*\.sheet\{width:100%\}/, "on phones the sheet is full width, also with short content");
   assert.match(css, /\.ghostbtn:disabled\{/, "a disabled ghost button looks disabled");
 });
 

@@ -58,6 +58,7 @@ body.splash .brandpane{width:auto;flex:1}
   .bname .zh{font-size:1.9rem}
   .bname .en{font-size:.85rem;margin-top:3px}
   .formpane{display:block;flex:1;margin-top:-30px;border-radius:22px 22px 0 0;padding:26px 22px calc(26px + env(safe-area-inset-bottom))}
-  .sheet{width:auto}
+  /* full width also with short content: Chrome centres block children by the place-items above (issue 163) */
+  .sheet{width:100%}
   .primarybtn.big,.ghostbtn.big{min-height:46px}
 }
