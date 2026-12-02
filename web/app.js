@@ -469,8 +469,8 @@ function dashGrid(layout) {
     const size = w.size === "half" ? " half" : "";
     // balances are bare cards: a heading only when the user gave it a title
     if (w.type === "balances") return `<section class="dw bare${size}">${w.title ? `<h3>${esc(w.title)}</h3>` : ""}${widgetBody(w.type, w)}</section>`;
-    // Income this month opens the Income page (issue #125), with its rows by the same kind
-    const more = w.type === "income" ? `<a class="smallbtn" href="${esc(incomeURL("", w.by))}">${esc(__("Details ›"))}</a>` : "";
+    // Income this month opens Transactions filtered to income, this month (issue #125)
+    const more = w.type === "income" ? `<a class="smallbtn" href="#transactions?type=income" data-income-details>${esc(__("Details ›"))}</a>` : "";
     const head = more ? `<div class="panelhead"><h3>${esc(widgetName(w))}</h3>${more}</div>` : `<h3>${esc(widgetName(w))}</h3>`;
     return `<section class="panel dw${size}">${head}${widgetBody(w.type, w)}</section>`;
   }).join("")}</div>`;
@@ -814,6 +814,8 @@ function screenDashboard(v) {
     state.customizing = true;
     render();
   });
+  // Details on Income this month: the Transactions list, Type = Income, the month holding today (the link sets the filter)
+  v.querySelectorAll("[data-income-details]").forEach((a) => a.addEventListener("click", () => { setPeriod(periodFor("month", state.data.today)); }));
   // re-render, then put focus back on the tab just picked so keyboard users stay in the widget
   v.querySelectorAll("[data-spend-cur]").forEach((b) => b.addEventListener("click", () => {
     const { widget, spendCur } = b.dataset;
@@ -1386,111 +1388,6 @@ function screenExtAcct(v, a, params) {
   $("#acctEdit").addEventListener("click", () => openAccountDialog(a.id));
   bindActions(v);
   bindDays(v);
-}
-/* ---------- income (issue #125): a month's income by category or by source, and the months up to it ---------- */
-// #income?month=2026-10&by=source: the month (today's when left out) and what the rows are by. The server sums it
-// (GET /api/reports/income) as the Income this month widget counts: posted income dated up to today, per currency,
-// never converted (ADR 0011, 0014); transfers between own accounts are not income. Fetched once per month and per
-// load of the books; a live refresh shows the figures it had until the new ones arrive.
-const INCOME_MONTHS = 12;
-const INCOME_CUR = "incomePage"; // the page's currency tab, remembered per device like a widget's
-const incomeURL = (month, by) => {
-  const q = new URLSearchParams();
-  if (month) q.set("month", month);
-  if (by === "source") q.set("by", "source");
-  return "#income" + (q.toString() ? "?" + q : "");
-};
-function incomeCache() {
-  const c = state.incomeAt;
-  if (!c || c.applied !== loads.applied) state.incomeAt = { applied: loads.applied, map: new Map(), pending: new Set(), prev: c ? new Map([...c.prev, ...c.map]) : new Map() };
-  return state.incomeAt;
-}
-async function fetchIncome(month) {
-  const c = incomeCache();
-  if (c.pending.has(month)) return;
-  c.pending.add(month);
-  let got;
-  try { got = await api(`/api/reports/income?month=${encodeURIComponent(month)}&months=${INCOME_MONTHS}`); } catch (e) { got = { error: e.message }; }
-  c.map.set(month, got);
-  if (state.incomeAt === c && currentScreen() === "income") render();
-}
-const monthShort = (m) => { try { return new Intl.DateTimeFormat(LANG, { year: "numeric", month: "short" }).format(parseDay(m + "-01")); } catch (e) { return m; } };
-// a row name that opens a page: a button carrying the address (titlelink, as in the widgets)
-const goBtn = (hash, text, cur) => (cur ? `<b aria-current="true">${esc(text)}</b>` : `<button type="button" class="titlelink" data-go="${esc(hash)}">${esc(text)}</button>`);
-function screenIncome(v) {
-  const { params } = hashParts(), now = state.data.today.slice(0, 7);
-  const month = MONTH_RE.test(params.get("month") || "") && params.get("month") <= now ? params.get("month") : now;
-  const by = params.get("by") === "source" ? "source" : "category";
-  const p = periodFor("month", month + "-01"), at = month === now ? "" : month;
-  const c = incomeCache();
-  let r = c.map.get(month);
-  if (!c.map.has(month)) { fetchIncome(month); r = c.prev.get(month); }
-  const nav = `<div class="periodbar"><nav class="periodnav" aria-label="${esc(__("Period"))}">
-      <button class="smallbtn" data-shift="-1">${esc(__("‹ Previous"))}</button>
-      <span class="plabel">${esc(periodLabel(p))}</span>
-      <button class="smallbtn" data-shift="1" ${month >= now ? "disabled" : ""}>${esc(__("Next ›"))}</button>
-      ${at ? `<button class="smallbtn" data-today>${esc(__("Back to today"))}</button>` : ""}</nav></div>`;
-  let body;
-  if (!r) body = `<p class="muted">${esc(__("Loading…"))}</p>`;
-  else if (r.error) body = `<div class="empty">${esc(__("Could not load income: {message}", { message: r.error }))}</div>`;
-  else body = incomeBody(r, month, at, by, p);
-  v.innerHTML = nav + body;
-  const go = (h) => { location.hash = h; };
-  v.querySelectorAll("[data-shift]").forEach((b) => b.addEventListener("click", () => {
-    const m = shiftPeriod(p, parseInt(b.dataset.shift, 10)).start.slice(0, 7);
-    go(incomeURL(m === now ? "" : m, by));
-  }));
-  v.querySelectorAll("[data-today]").forEach((b) => b.addEventListener("click", () => go(incomeURL("", by))));
-  v.querySelectorAll("[data-by]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.by !== by) go(incomeURL(at, b.dataset.by)); }));
-  v.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => go(b.dataset.go)));
-  v.querySelectorAll("[data-income-cur]").forEach((b) => b.addEventListener("click", () => {
-    setSpendCur(INCOME_CUR, b.dataset.incomeCur);
-    render();
-    const again = document.querySelector(`[data-income-cur="${CSS.escape(b.dataset.incomeCur)}"]`);
-    if (again) again.focus();
-  }));
-}
-// the page under the month pager, from the server's report r
-function incomeBody(r, month, at, by, p) {
-  const curs = curSort([...new Set(r.months.flatMap((m) => m.totals.map((x) => x.currency)))]);
-  if (!curs.length) return `<div class="empty">${esc(__("No posted income in the {n} months up to {month}.", { n: INCOME_MONTHS, month: periodLabel(p) }))}</div>`;
-  const cur = spendCur(INCOME_CUR, curs);
-  // the month's figures in every currency: the income (green, as income is everywhere) and how many transactions
-  const perCur = {};
-  r.totals.forEach((x) => { perCur[x.currency] = x.amountMinor; });
-  const count = r.totals.reduce((n, x) => n + x.count, 0);
-  const tiles = (r.totals.length ? `<div class="totcard"><span class="lab">${esc(__("Income"))}</span>${moneyBlock(perCur, { sign: "+", cls: "in" })}</div>` : "")
-    + `<div class="totcard"><span class="lab">${esc(__("Transactions"))}</span><b>${esc(String(count))}</b></div>`;
-  const tabs = curs.length < 2 ? "" : `<div class="seg curtabs" role="group" aria-label="${esc(__("Currency"))}">${curs.map((x) =>
-    `<button type="button" data-income-cur="${esc(x)}" class="${x === cur ? "on" : ""}" aria-pressed="${x === cur}">${esc(x)}</button>`).join("")}</div>`;
-  // rows by category or by source, as the widget has them; a name opens its page at this month
-  const tot = (r.totals.find((x) => x.currency === cur) || { amountMinor: 0 }).amountMinor;
-  const xs = (by === "source" ? r.bySource : r.byCategory).filter((x) => x.currency === cur);
-  const list = xs.map((x) => ({ ...x, share: xs[0].amountMinor ? x.amountMinor / xs[0].amountMinor * 100 : 0, pct: tot ? x.amountMinor / tot * 100 : 0 }));
-  const name = by === "source"
-    ? (x) => (x.accountId !== EXT_ID && accById(x.accountId) ? goBtn(acctURL(x.accountId, "month", at && p.start), accName(x.accountId)) : `<span class="muted">${esc(accName(x.accountId))}</span>`)
-    : (x) => (x.tagId && tagById(x.tagId) ? goBtn(tagURL(x.tagId, "month", at && p.start), tagName(x.tagId)) : `<span class="muted">${esc(x.tagId ? tagName(x.tagId) : __("Uncategorised"))}</span>`);
-  const cols = [{ label: by === "source" ? N_("Income source") : N_("Category"), v: name }, ...WIDGET_COLS.income.slice(1)];
-  const modes = [["category", N_("By category")], ["source", N_("By source")]].map(([k, l]) => `<button type="button" data-by="${k}" class="${k === by ? "on" : ""}" aria-pressed="${k === by}">${esc(__(l))}</button>`).join("");
-  const rowsHTML = list.length ? phoneSwap(colTable(cols, list),
-    `<ul class="splist">${list.map((x) => `<li><span class="sptop">${name(x)}<b>${fmt(x.amountMinor, x.currency)}</b></span>${bar(x.share)}</li>`).join("")}</ul>`)
-    : `<p class="muted">${esc(__("No posted income in {currency} in {month}.", { currency: cur, month: periodLabel(p) }))}</p>`;
-  const split = `<section class="panel incpanel"><div class="panelhead"><h3>${esc(periodLabel(p))}</h3><div class="seg" role="group" aria-label="${esc(__("Rows by"))}">${modes}</div></div>${rowsHTML}</section>`;
-  // the months up to this one, newest first, bars against the largest month, in the tab's currency only
-  const months = r.months.map((m) => ({ month: m.month, ...(m.totals.find((x) => x.currency === cur) || { amountMinor: 0, count: 0 }), currency: cur })).reverse();
-  const top = Math.max(...months.map((m) => m.amountMinor), 0);
-  const sum = months.reduce((n, m) => n + m.amountMinor, 0), sumN = months.reduce((n, m) => n + m.count, 0);
-  const mName = (m) => goBtn(incomeURL(m.month === state.data.today.slice(0, 7) ? "" : m.month, by), monthShort(m.month), m.month === month);
-  const mCols = [
-    { label: N_("Month"), v: mName },
-    { label: N_("Share"), v: (m) => bar(top ? m.amountMinor / top * 100 : 0) },
-    { label: N_("Transactions"), num: 1, v: (m) => esc(String(m.count)) },
-    { label: N_("Received"), num: 1, v: (m) => fmt(m.amountMinor, m.currency) },
-  ];
-  const trend = `<section class="panel incpanel"><div class="panelhead"><h3>${esc(__("{n} months up to {month}", { n: INCOME_MONTHS, month: periodLabel(p) }))}</h3></div>
-    <div class="psum"><span>${esc(__("Total"))} <span class="lab2">· ${esc(__("{n} transaction(s)", { n: sumN }))}</span></span>${moneyBlock({ [cur]: sum }, { sign: "+", cls: "in" })}</div>
-    ${phoneSwap(colTable(mCols, months), `<ul class="splist">${months.map((m) => `<li><span class="sptop">${mName(m)}<b>${fmt(m.amountMinor, m.currency)}</b></span>${bar(top ? m.amountMinor / top * 100 : 0)}</li>`).join("")}</ul>`)}</section>`;
-  return `<div class="totals">${tiles}</div>${tabs}${split}${trend}`;
 }
 // the "add" tile that ends a card grid
 const addTile = (id, label, cls = "") => `<button type="button" class="addtile ${cls}" id="${id}"><span aria-hidden="true">+</span>${esc(label)}</button>`;
@@ -4085,7 +3982,7 @@ async function drawServer() {
 /* ---------- routing ---------- */
 // leaveTo replaces a bad URL (an unknown id) instead of adding to history, so Back does not return to it
 function leaveTo(hash) { history.replaceState(null, "", hash); render(); }
-const SCREENS = { dashboard: [N_("Dashboard"), screenDashboard], theme: [N_("Settings"), screenThemeEditor], transactions: [N_("Transactions"), screenTransactions], income: [N_("Income"), screenIncome], accounts: ["Accounts", screenAccounts], templates: [N_("Templates"), screenTemplates], tags: [N_("Tags"), screenTags], tag: [N_("Category"), screenTag], reserves: [N_("Reserves"), screenReserves], reserve: [N_("Reserve"), screenReserve], acct: [N_("Account"), screenAcct], settings: [N_("Settings"), screenSettings], account: [N_("My account"), screenAccount], admin: [N_("Server"), screenAdmin], "admin/users": [N_("Users"), screenAdminUsers] };
+const SCREENS = { dashboard: [N_("Dashboard"), screenDashboard], theme: [N_("Settings"), screenThemeEditor], transactions: [N_("Transactions"), screenTransactions], accounts: ["Accounts", screenAccounts], templates: [N_("Templates"), screenTemplates], tags: [N_("Tags"), screenTags], tag: [N_("Category"), screenTag], reserves: [N_("Reserves"), screenReserves], reserve: [N_("Reserve"), screenReserve], acct: [N_("Account"), screenAcct], settings: [N_("Settings"), screenSettings], account: [N_("My account"), screenAccount], admin: [N_("Server"), screenAdmin], "admin/users": [N_("Users"), screenAdminUsers] };
 // the hash is "#screen", optionally with a query ("#transactions?q=rent")
 function hashParts() {
   const h = location.hash.replace(/^#/, ""), i = h.indexOf("?");

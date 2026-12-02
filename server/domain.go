@@ -323,30 +323,33 @@ type MonthIncome struct {
 	BySource   []SourceIncome `json:"bySource"`
 }
 
-// IncomeThisMonth is IncomeInMonth for ref's calendar month (the dashboard
-// widget's figures, sent with the state).
-func (d *Data) IncomeThisMonth(ref, today string, curOrder []string) MonthIncome {
-	return d.IncomeInMonth(ref[:7], today, curOrder)
-}
-
-// IncomeInMonth sums posted income (external -> own account) in one calendar
-// month (YYYY-MM) per currency, per (category tag, currency) and per (source,
+// IncomeThisMonth sums posted income (external -> own account) in ref's
+// calendar month per currency, per (category tag, currency) and per (source,
 // currency), mirroring SpendingByCategory: currencies in curOrder and never
 // mixed, largest first within a currency. Transfers between own accounts are
 // not income, and scheduled income (dated after today) counts once it posts.
 // An income with two category tags shows on both category rows, but counts
 // once in its currency's total.
-func (d *Data) IncomeInMonth(month, today string, curOrder []string) MonthIncome {
+func (d *Data) IncomeThisMonth(ref, today string, curOrder []string) MonthIncome {
+	month := ref[:7]
 	cats := map[string][]string{}
 	for _, tt := range d.TransactionTags {
 		cats[tt.TransactionID] = append(cats[tt.TransactionID], tt.TagID)
 	}
 	type key struct{ id, cur string }
 	byTag, bySrc := map[key]int64{}, map[key]int64{}
+	totals := map[string]*IncomeTotal{}
 	for _, t := range d.Transactions {
 		if !happened(t, today) || !d.IsIncome(t) || len(t.Date) < 7 || t.Date[:7] != month {
 			continue
 		}
+		tot := totals[t.Currency]
+		if tot == nil {
+			tot = &IncomeTotal{Currency: t.Currency}
+			totals[t.Currency] = tot
+		}
+		tot.AmountMinor += t.AmountMinor
+		tot.Count++
 		bySrc[key{t.FromAccountID, t.Currency}] += t.AmountMinor
 		tags := cats[t.ID]
 		if len(tags) == 0 {
@@ -358,9 +361,10 @@ func (d *Data) IncomeInMonth(month, today string, curOrder []string) MonthIncome
 	}
 	less := currencyLess(curOrder)
 	out := MonthIncome{Totals: []IncomeTotal{}, ByCategory: []TagSpend{}, BySource: []SourceIncome{}}
-	if m := d.IncomeByMonth(month, month, today, curOrder); len(m) == 1 {
-		out.Totals = m[0].Totals
+	for _, v := range totals {
+		out.Totals = append(out.Totals, *v)
 	}
+	sort.Slice(out.Totals, func(i, j int) bool { return less(out.Totals[i].Currency, out.Totals[j].Currency) })
 	for k, v := range byTag {
 		out.ByCategory = append(out.ByCategory, TagSpend{TagID: k.id, Currency: k.cur, AmountMinor: v})
 	}
@@ -387,78 +391,6 @@ func (d *Data) IncomeInMonth(month, today string, curOrder []string) MonthIncome
 		}
 		return a.AccountID < b.AccountID
 	})
-	return out
-}
-
-// MonthTotals is what one calendar month (YYYY-MM) adds up to per currency.
-type MonthTotals struct {
-	Month  string        `json:"month"`
-	Totals []IncomeTotal `json:"totals"`
-}
-
-// IncomeByMonth is the posted income of every month from..to (YYYY-MM, both
-// included, oldest first) per currency, as IncomeInMonth counts it: a month
-// without income is there with no totals (issue #125).
-func (d *Data) IncomeByMonth(from, to, today string, curOrder []string) []MonthTotals {
-	return d.monthlyTotals(from, to, today, curOrder, d.IsIncome)
-}
-
-// monthlyTotals sums, per month from..to and per currency, the transactions
-// that have happened by today (posted, dated today or before: ADR 0014) and
-// that match: an amount and a count per currency, in curOrder, never
-// converted (ADR 0011). Income uses it; a cash-flow report (issue #137) can
-// sum spending with it the same way.
-func (d *Data) monthlyTotals(from, to, today string, curOrder []string, match func(Transaction) bool) []MonthTotals {
-	months := monthsBetween(from, to)
-	at := map[string]int{}
-	for i, m := range months {
-		at[m] = i
-	}
-	sums := make([]map[string]*IncomeTotal, len(months))
-	for _, t := range d.Transactions {
-		if len(t.Date) < 7 || !happened(t, today) || !match(t) {
-			continue
-		}
-		i, ok := at[t.Date[:7]]
-		if !ok {
-			continue
-		}
-		if sums[i] == nil {
-			sums[i] = map[string]*IncomeTotal{}
-		}
-		tot := sums[i][t.Currency]
-		if tot == nil {
-			tot = &IncomeTotal{Currency: t.Currency}
-			sums[i][t.Currency] = tot
-		}
-		tot.AmountMinor += t.AmountMinor
-		tot.Count++
-	}
-	less := currencyLess(curOrder)
-	out := make([]MonthTotals, len(months))
-	for i, m := range months {
-		out[i] = MonthTotals{Month: m, Totals: []IncomeTotal{}}
-		for _, v := range sums[i] {
-			out[i].Totals = append(out[i].Totals, *v)
-		}
-		tots := out[i].Totals
-		sort.Slice(tots, func(a, b int) bool { return less(tots[a].Currency, tots[b].Currency) })
-	}
-	return out
-}
-
-// monthsBetween lists the months from..to (YYYY-MM), both included; none
-// when to is before from or either is not a month.
-func monthsBetween(from, to string) []string {
-	a, err1 := time.Parse("2006-01", from)
-	b, err2 := time.Parse("2006-01", to)
-	if err1 != nil || err2 != nil {
-		return nil
-	}
-	var out []string
-	for m := a; !m.After(b); m = m.AddDate(0, 1, 0) {
-		out = append(out, m.Format("2006-01"))
-	}
 	return out
 }
 

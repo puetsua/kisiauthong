@@ -93,7 +93,7 @@ desktop                                  phone (≤ 800px)
 
 - `.sidebar`, 218px, dark (`--side`), sticky full height.
 - Top to bottom: brand (記數通 + KiSiauThong), `#nav` with the book pages
-  (Dashboard, Transactions, Income, Accounts, Templates, Tags, Reserves, Settings), then the
+  (Dashboard, Transactions, Accounts, Templates, Tags, Settings), then the
   Administration link (admins only) and the licence footer at the bottom,
   with the version under it (ADR 0018): muted monospace text, plus the teal
   `.verchip` for a nightly build, linking to Settings → About.
@@ -114,7 +114,7 @@ desktop                                  phone (≤ 800px)
   Dashboard, Transactions, **+** (raised, opens the transaction panel),
   Accounts, More. It pads for `env(safe-area-inset-bottom)`.
 - **More** opens `#moreSheet`, a bottom sheet with the remaining pages
-  (Income, Templates, Tags, Reserves, Settings; Server and Users for admins). It closes on a
+  (Templates, Tags, Settings; Server and Users for admins). It closes on a
   link, the backdrop, or Esc. The More tab is `.on` while one of its pages
   is shown. Its foot (`#moreVer`) shows the version like the sidebar does.
 - Keep the tab bar at five items. A new page goes into the More sheet.
@@ -241,21 +241,6 @@ Check every UI change at 390×844 and 360 wide as well as on desktop.
   Paid (−, `.amt.out`) per currency; rows are signed as the user sees them
   (money from it +); the period line and the rows are `.amtstyle`, so
   Settings → Spending and income applies to them as on the Transactions list.
-- **Report pages** (Income, `#income?month=2026-10&by=source`, issue #125): a
-  top-level page, no `.pagebar`. A month pager (`.periodbar` with ‹ Previous /
-  Next › and Back to today, no mode buttons; each step a new history entry),
-  `.totcard` tiles for the month (amounts per currency as `moneyBlock`, income
-  `+` in `.amt.in`), one `.seg.curtabs` row of currency tabs for the panels
-  below (remembered per device), then `section.panel.incpanel`s: a
-  `.panelhead` with the h3 and, where the rows can be grouped two ways, a
-  `.seg` toggle (By category / By source, kept in the address); rows as the
-  matching widget's table on desktop and its `.splist` on phones
-  (`phoneSwap`). The months up to the shown one are rows too, newest first,
-  bars against the largest month, the shown month plain bold
-  (`aria-current`), the others links to their month. The figures come from
-  the server (`GET /api/reports/income`), fetched once per month and load of
-  the books; a live refresh keeps the figures on screen until the new ones
-  arrive.
 - **Select mode** (Tags → Manage tags): the page becomes checkbox cards
   (real `<input type="checkbox">` in a `<label class="tcard pcard">`), with a
   Cancel in a head panel and a sticky `.mergebar` holding the live count
@@ -317,8 +302,9 @@ Check every UI change at 390×844 and 360 wide as well as on desktop.
   Income this month (issue #125) puts a `.psum` total line (the tab's
   currency, its transaction count) above its rows, since an income with two
   categories sits on both rows; its rows are by category or, as a widget
-  setting, by source (the external account), and a Details `.smallbtn` beside
-  its h3 (a `.panelhead`) opens the Income page with the same rows. Some widget types are not on
+  setting, by source (the external account). A Details `.smallbtn` beside its
+  h3 (in a `.panelhead`) opens Transactions with Type = Income and the month
+  holding today, for either kind of rows. Some widget types are not on
   the default dashboard (`extra` in `DASH_WIDGETS`, `extraWidgets` on the
   server): a user adds them in Customize.
   - **Customize dashboard, desktop:** the dashboard itself is edited, with
