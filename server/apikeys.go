@@ -115,6 +115,27 @@ func endOfDay(date, tz string) (time.Time, error) {
 	return d.AddDate(0, 0, 1), nil
 }
 
+// keyExpiry is the UTC instant (RFC 3339) a key created at instant now stops working, "" for
+// never. expiresOn, the last day it works, is a date in the zone tz, never in the server's zone;
+// it wins over expiresInDays. The answer depends on the instant now only, not on its Location.
+func keyExpiry(expiresOn, tz string, expiresInDays int, now time.Time) (string, error) {
+	now = now.UTC()
+	if expiresOn != "" {
+		at, err := endOfDay(expiresOn, tz)
+		if err != nil {
+			return "", err
+		}
+		if !at.After(now) || at.After(now.AddDate(0, 0, 3650)) {
+			return "", fmt.Errorf("the expiry date must be after today and within 10 years")
+		}
+		return at.UTC().Format(time.RFC3339), nil
+	}
+	if expiresInDays > 0 {
+		return now.AddDate(0, 0, expiresInDays).Format(time.RFC3339), nil
+	}
+	return "", nil
+}
+
 // GET /api/me/keys lists keys; POST {name, scopes, expiresInDays | expiresOn+tz} creates one and
 // returns it once. expiresOn is a local date: the key works through the end of that day in tz.
 func handleKeys(w http.ResponseWriter, r *http.Request, u *User) {
@@ -171,19 +192,9 @@ func handleKeys(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		now := time.Now().UTC()
 		k := APIKey{ID: newID("key"), Name: name, Scopes: scopes, CreatedAt: now.Format(time.RFC3339)}
-		if body.ExpiresOn != "" {
-			at, err := endOfDay(body.ExpiresOn, body.TZ)
-			if err != nil {
-				writeErr(w, 400, err.Error())
-				return
-			}
-			if !at.After(now) || at.After(now.AddDate(0, 0, 3650)) {
-				writeErr(w, 400, "the expiry date must be after today and within 10 years")
-				return
-			}
-			k.ExpiresAt = at.UTC().Format(time.RFC3339)
-		} else if body.ExpiresInDays > 0 {
-			k.ExpiresAt = now.AddDate(0, 0, body.ExpiresInDays).Format(time.RFC3339)
+		if k.ExpiresAt, err = keyExpiry(body.ExpiresOn, body.TZ, body.ExpiresInDays, now); err != nil {
+			writeErr(w, 400, err.Error())
+			return
 		}
 		secret := keyPrefix + randomToken(32)
 		k.Hint = secret[:8] + "…" + secret[len(secret)-4:]
