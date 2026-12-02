@@ -2169,7 +2169,8 @@ const THEME_GROUPS = [
 ];
 // the picker's contrast figure: a plain fact, no verdict (ADR 0015); measured against cards unless listed
 const THEME_AGAINST = { bg: "ink", panel: "ink", ink: "panel", side: "sidetext", sidetext: "side" };
-const EDITING_L = { light: N_("Edit light"), dark: N_("Edit dark") };
+// which colours the editor shows: one set for both modes, or the light or dark one of a split theme
+const COLOURS_FOR_L = { both: N_("Light and dark"), light: N_("Light"), dark: N_("Dark") };
 const CONTRAST_L = { panel: N_("Contrast with cards: {ratio}:1"), ink: N_("Contrast with text: {ratio}:1"), side: N_("Contrast with the sidebar: {ratio}:1"), sidetext: N_("Contrast with sidebar text: {ratio}:1") };
 // a small drawing of a theme: its sidebar, a card with text and the income and spending colours, the accent
 function themePrevHTML(base, mode, colours) {
@@ -2429,9 +2430,6 @@ function screenThemeEditor(v) {
       <div class="themeedmain">
         <section class="panel">
           <label class="tfield"><span>${esc(__("Name"))}</span><input id="themeName" maxlength="60" value="${esc(d.name)}"></label>
-          <p class="shint">${esc(__("Based on {name}", { name: __(THEME_L[d.basedOn]) }))}</p>
-          <label class="checkrow"><input type="checkbox" id="themeSplit" ${d.split ? "checked" : ""}> ${esc(__("Separate colours for light and dark"))}</label>
-          ${d.split ? `<div class="seg modeseg" id="themeEditing">${["light", "dark"].map((m) => `<button type="button" data-editing="${m}" class="${d.editing === m ? "on" : ""}" aria-pressed="${d.editing === m}">${esc(__(EDITING_L[m]))}</button>`).join("")}</div>` : ""}
         </section>
         <section class="panel" id="themeColours" aria-label="${esc(__("Colours"))}"></section>
         <section class="panel themejson">
@@ -2448,18 +2446,6 @@ function screenThemeEditor(v) {
   drawThemePreview();
   $("#themeJSON").value = themeToJSON(d);
   $("#themeName").addEventListener("input", (e) => { d.name = e.target.value; drawThemeJSON(); });
-  $("#themeSplit").addEventListener("click", (e) => {
-    if (!d.split) { d.split = true; d.dark = Object.assign({}, d.light); d.editing = "dark"; render(); return; } // the dark colours start as the light ones
-    e.preventDefault(); // stays on until decided
-    if (JSON.stringify(d.dark) === JSON.stringify(d.light)) { themeSplitOff(d); return; }
-    openDialog(__("Turn off separate dark colours?"), `<p>${esc(__("The dark colours you set will be removed, and the theme will use its light colours in dark mode too."))}</p>
-      <p>${esc(__("To keep them, copy the theme JSON first: it holds both."))}</p>
-      <div class="formactions"><button type="button" class="smallbtn" id="splitCopy">${esc(__("Copy JSON"))}</button><span class="grow"></span><button type="button" class="ghostbtn" id="splitKeep">${esc(__("Cancel"))}</button><button type="button" class="primarybtn danger" id="splitOff">${esc(__("Turn off"))}</button></div>`);
-    $("#splitCopy").addEventListener("click", () => copyText(themeToJSON(d)));
-    $("#splitKeep").addEventListener("click", () => $("#dialog").close());
-    $("#splitOff").addEventListener("click", () => { $("#dialog").close(); themeSplitOff(d); });
-  });
-  v.querySelectorAll("[data-editing]").forEach((b) => b.addEventListener("click", () => { d.editing = b.dataset.editing; d.hue = null; render(); }));
   $("#themeCopy").addEventListener("click", () => copyText(themeToJSON(d)));
   $("#themePaste").addEventListener("click", () => applyThemeJSON(d));
   $("#themeSave").addEventListener("click", () => saveThemeDraft(d));
@@ -2467,7 +2453,32 @@ function screenThemeEditor(v) {
   $("#themeBack").addEventListener("click", (e) => leaveThemeEditor(e, d));
   $("#themeCancel").addEventListener("click", (e) => leaveThemeEditor(e, d));
 }
-function themeSplitOff(d) { d.split = false; d.dark = null; d.editing = "light"; render(); }
+const coloursFor = (d) => (d.split ? d.editing : "both");
+// the Colours for control: Light or Dark splits the theme (the dark colours start as the light ones) or
+// switches the set being edited; Light and dark joins them, asking first when the dark colours differ
+function pickColoursFor(d, to) {
+  if (to === coloursFor(d)) return;
+  if (to !== "both") {
+    if (!d.split) { d.split = true; d.dark = Object.assign({}, d.light); }
+    d.editing = to; d.hue = null;
+    redrawThemeColours(to);
+    return;
+  }
+  if (JSON.stringify(d.dark) === JSON.stringify(d.light)) { themeSplitOff(d); return; }
+  openDialog(__("Turn off separate dark colours?"), `<p>${esc(__("The dark colours you set will be removed, and the theme will use its light colours in dark mode too."))}</p>
+    <p>${esc(__("To keep them, copy the theme JSON first: it holds both."))}</p>
+    <div class="formactions"><button type="button" class="smallbtn" id="splitCopy">${esc(__("Copy JSON"))}</button><span class="grow"></span><button type="button" class="ghostbtn" id="splitKeep">${esc(__("Cancel"))}</button><button type="button" class="primarybtn danger" id="splitOff">${esc(__("Turn off"))}</button></div>`);
+  $("#splitCopy").addEventListener("click", () => copyText(themeToJSON(d)));
+  $("#splitKeep").addEventListener("click", () => $("#dialog").close());
+  $("#splitOff").addEventListener("click", () => { $("#dialog").close(); themeSplitOff(d); });
+}
+function themeSplitOff(d) { d.split = false; d.dark = null; d.editing = "light"; d.hue = null; redrawThemeColours("both"); }
+// the colours, preview and JSON follow the chosen set; the keyboard stays on the chosen button
+function redrawThemeColours(focus) {
+  drawThemeColours(); drawThemePreview(); drawThemeJSON();
+  const b = $(`[data-colours-for="${focus}"]`);
+  if (b) b.focus();
+}
 // copyText puts text on the clipboard and confirms with a toast (done). navigator.clipboard needs a
 // secure context, so on plain http:// LAN addresses it is missing; a hidden textarea and
 // execCommand("copy") cover that, and focus goes back to the button pressed
@@ -2497,10 +2508,12 @@ const draftColours = (d) => d[draftMode(d)];
 function drawThemeColours() {
   const d = state.themeDraft, box = $("#themeColours");
   if (!d || !box) return;
-  const c = draftColours(d);
-  box.innerHTML = THEME_GROUPS.map(([g, items]) => `<div class="tgroup"><h3>${esc(__(g))}</h3><div class="tswatches">${items.map(([k, label]) =>
+  const c = draftColours(d), on = coloursFor(d);
+  box.innerHTML = `<div class="tcfor"><span id="themeForL">${esc(__("Colours for"))}</span><div class="seg" id="themeFor" role="group" aria-labelledby="themeForL">${Object.keys(COLOURS_FOR_L).map((m) =>
+    `<button type="button" data-colours-for="${m}" class="${on === m ? "on" : ""}" aria-pressed="${on === m}">${esc(__(COLOURS_FOR_L[m]))}</button>`).join("")}</div></div>` + THEME_GROUPS.map(([g, items]) => `<div class="tgroup"><h3>${esc(__(g))}</h3><div class="tswatches">${items.map(([k, label]) =>
     `<button type="button" class="tswatch" data-swatch="${k}" aria-pressed="${d.sel === k}"><i style="background:${c[k]}"></i><span>${esc(__(label))}<small>${c[k]}</small></span></button>`).join("")}</div>`
     + (items.some(([k]) => k === d.sel) ? `<div id="themePicker"></div>` : "") + `</div>`).join("");
+  box.querySelectorAll("[data-colours-for]").forEach((b) => b.addEventListener("click", () => pickColoursFor(d, b.dataset.coloursFor)));
   box.querySelectorAll("[data-swatch]").forEach((b) => b.addEventListener("click", () => { d.sel = b.dataset.swatch; d.hue = null; drawThemeColours(); const s = $(`[data-swatch="${d.sel}"]`); if (s) s.focus(); }));
   drawThemePicker();
 }
