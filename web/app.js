@@ -1192,13 +1192,7 @@ function screenTransactions(v) {
     // search results: one flat list, each row carrying its date
     const postedHTML = list.length ? `<section class="panel feedpanel">${searching ? `<ul class="feed">${shown.map((t) => feedRow(t, { withDate: true })).join("")}</ul>` : feedHTML(list, openDays())}</section>`
       : searching && sched.length ? "" : `<div class="empty">${esc(searching ? __("No transactions match your search.") : __("No transactions in this period."))}</div>`;
-    // filtered to income or to spending, the period's total per currency (issue #125); the rows on screen only
-    const ty = state.filter.type, sumHTML = !searching && list.length && (ty === "income" || ty === "expense") ? (() => {
-      const m = {};
-      list.forEach((t) => { m[t.currency] = (m[t.currency] || 0) + t.amountMinor; });
-      return `<div class="psum"><span>${esc(__("Total"))} <span class="lab2">· ${esc(__("{n} transaction(s)", { n: list.length }))}</span></span>${moneyBlock(m, ty === "income" ? { sign: "+", cls: "in" } : { sign: "−", cls: "out" })}</div>`;
-    })() : "";
-    $("#txnResults").innerHTML = expectedHTML + schedHTML + head + sumHTML + postedHTML;
+    $("#txnResults").innerHTML = expectedHTML + schedHTML + head + postedHTML;
     const box = $("#txnResults");
     if ($("#schedToggle")) $("#schedToggle").addEventListener("click", () => {
       state.schedOpen = !state.schedOpen;

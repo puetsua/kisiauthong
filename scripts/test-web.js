@@ -2562,21 +2562,4 @@ test("Income this month (#125): no page of its own; Details opens Transactions, 
     assert.deepStrictEqual(JSON.parse(JSON.stringify(t.state.period)), { mode: "month", start: "2026-11-01", end: "2026-11-30" });
   } finally { d.incomeThisMonth = was.income; t.state.period = was.period; location.hash = was.hash; }
 });
-test("Transactions (#125): filtered to income or spending, the period's total per currency above the days", () => {
-  const d = t.state.data, was = { period: t.state.period, filter: t.state.filter, hash: location.hash, txns: d.transactions, all: d.allAccounts };
-  try {
-    d.transactions = txns; d.allAccounts = [acc, other, ext];
-    t.state.period = t.periodFor("month", "2026-11-18");
-    location.hash = "#transactions?type=income";
-    t.screenTransactions(view());
-    let html = strip($el("#txnResults").innerHTML);
-    assert.match(html, /<div class="psum"><span>Total <span class="lab2">· 1 transaction\(s\)<\/span><\/span><span class="mamt"><span class="mprim"><span class="ccode">TWD<\/span><span class="amt in">\+52,000<\/span><\/span><\/span><\/div><section class="panel feedpanel">/, "posted only: the scheduled salary is not in it");
-    location.hash = "#transactions?type=transfer";
-    t.screenTransactions(view());
-    assert.doesNotMatch($el("#txnResults").innerHTML, /class="psum"/, "no total for transfers");
-    location.hash = "#transactions?type=income&q=salary";
-    t.screenTransactions(view());
-    assert.doesNotMatch($el("#txnResults").innerHTML, /class="psum"/, "none for a search through all of history");
-  } finally { t.state.period = was.period; t.state.filter = was.filter; location.hash = was.hash; d.transactions = was.txns; d.allAccounts = was.all; }
-});
 require("./run-tests.js")(later, n);

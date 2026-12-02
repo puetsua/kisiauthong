@@ -155,10 +155,6 @@ Check every UI change at 390×844 and 360 wide as well as on desktop.
   its dropdown saying "Checking…" meanwhile; a value that is still unknown
   is then dropped from the screen and the address. An unknown type is
   dropped at once (issue #79).
-- With Type set to Income or Expense (not while searching), a `.psum` line
-  under the period bar gives the period's total per currency of the rows
-  listed and their count (issue #125); scheduled and unconfirmed rows are
-  not in it.
 - Keep a page's own toolbar to one row of small buttons; more belongs in a
   menu.
 
