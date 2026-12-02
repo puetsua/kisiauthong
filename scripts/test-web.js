@@ -48,7 +48,7 @@ sandbox.window = sandbox;
 vm.createContext(sandbox);
 vm.runInContext(read("i18n.js"), sandbox, { filename: "i18n.js" });
 vm.runInContext(read("theme.js"), sandbox, { filename: "theme.js" });
-vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML, dashGrid, screenDashboard };", sandbox, { filename: "app.js" });
+vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML, dashGrid, screenDashboard, screenCashFlow, cashFlowBody };", sandbox, { filename: "app.js" });
 const t = sandbox.__t;
 
 // made-up data: today is 2026-11-18; one own account with a reserve, two scheduled rows out and one in
@@ -2518,6 +2518,87 @@ later.push(["budget dialog (ADR 0030): one summary line; Manage opens the amount
   } finally {
     t.setLang("en"); sandbox.api = realApi; sandbox.load = realLoad; delete sandbox.FormData; delete form.fields; delete form.elements; d.tags = was;
     delete sub.showModal; delete sub.close; sub.open = false;
+  }
+}]);
+later.push(["cash flow (#137): a year's income, spending and net per month, one currency at a time, from the server", async () => {
+  const d = t.state.data, realApi = sandbox.api, realRender = sandbox.render, asked = [];
+  const was = { general: t.state.general, hash: location.hash, txns: d.transactions };
+  const tot = (currency, i, s) => ({ currency, incomeMinor: i, spendingMinor: s, netMinor: i - s });
+  // as the server sends it: every month to this one, a month with neither has no totals
+  const months = ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11"].map((m) => ({ month: "2026-" + m, totals: [] }));
+  months[0].totals = [tot("TWD", 5000000, 3200000), tot("USD", 2500, 4000)];
+  months[2].totals = [tot("TWD", 0, 1000000)];
+  months[10].totals = [tot("TWD", 5200000, 1300000)];
+  const report = { from: "2026-01", to: "2026-11", today: "2026-11-18", months, totals: [tot("TWD", 10200000, 5500000), tot("USD", 2500, 4000)] };
+  sandbox.api = (path) => { asked.push(path); return Promise.resolve(path.includes("2026") ? report : { from: "2025-01", to: "2025-12", today: "2026-11-18", months: [], totals: [] }); };
+  sandbox.render = () => {};
+  t.state.general = { defaultCurrency: "TWD", currencies: ["TWD", "USD"] };
+  t.state.cashFlowAt = null;
+  try {
+    const html = read("index.html");
+    assert.match(html, /<a href="#cashflow" data-screen="cashflow" data-i18n="Cash flow">Cash flow<\/a>/, "in the sidebar");
+    assert.match(html, /<a href="#cashflow" data-tab="cashflow">[^]*<span data-i18n="Cash flow">Cash flow<\/span><\/a>/, "and in the phone's More sheet");
+    location.hash = "#cashflow";
+    assert.strictEqual(t.currentScreen(), "cashflow");
+    const v = view();
+    t.screenCashFlow(v);
+    assert.match(v.innerHTML, /Loading…/);
+    t.screenCashFlow(v);
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepStrictEqual(asked, ["/api/reports/cash-flow?from=2026-01&to=2026-11"], "this year up to this month, asked once");
+    t.screenCashFlow(v);
+    const page = strip(v.innerHTML);
+    // the year pager: nothing after this year, nothing before the oldest transaction
+    assert.match(page, /<button class="smallbtn" data-shift="-1" disabled>‹ Previous<\/button>\s*<span class="plabel">2026<\/span>\s*<button class="smallbtn" data-shift="1" disabled>Next ›<\/button>/);
+    assert.doesNotMatch(page, /data-today/);
+    // currency tabs, the default first; the year's totals: income green +, spending red −, net signed
+    assert.match(page, /<div class="seg curtabs"[^>]*><button type="button" data-cf-cur="TWD" class="on" aria-pressed="true">TWD<\/button><button type="button" data-cf-cur="USD"/);
+    assert.match(page, /<span class="lab">Income<\/span><span class="mamt"><span class="mprim"><span class="ccode">TWD<\/span><span class="amt in">\+102,000<\/span>/);
+    assert.match(page, /<span class="lab">Spending<\/span><span class="mamt"><span class="mprim"><span class="ccode">TWD<\/span><span class="amt out">−55,000<\/span>/);
+    assert.match(page, /<span class="lab">Net<\/span><span class="mamt"><span class="mprim"><span class="ccode">TWD<\/span><span class="amt">\+47,000<\/span>/);
+    // one row per month, oldest first; a month with neither shows zeros; bars on one scale, the largest full
+    const desk = page.slice(page.indexOf('class="wdesk"'), page.indexOf('class="wphone"'));
+    assert.match(desk, /<th class="">Month<\/th><th class="num">Income<\/th><th class="num">Spending<\/th><th class="num">Net<\/th><th class="">Income and spending<\/th>/);
+    assert.strictEqual((desk.match(/<tr>/g) || []).length, 12, "the header and 11 months");
+    assert.ok(desk.indexOf("January") < desk.indexOf("February") && desk.indexOf("October") < desk.indexOf("November"));
+    assert.doesNotMatch(desk, /December/, "no month after this one");
+    assert.match(desk, /February<\/div><\/td><td data-label="Income" class="num"><div class="tdv"><span class="amt zero">0<\/span>/);
+    assert.match(desk, /March[^]*?<span class="amt zero">0<\/span>[^]*?<span class="amt out">−10,000<\/span>[^]*?<span class="amt">−10,000<\/span>/, "more out than in: net below zero");
+    assert.match(desk, /November[^]*?<div class="cfbars" aria-hidden="true"><div class="bar"><i class="in" style="width:100%"><\/i><\/div><div class="bar"><i class="out" style="width:25%"><\/i><\/div><\/div>/);
+    assert.doesNotMatch(desk, /USD|−40|\+25/, "never mixed with another currency");
+    assert.match(page, /<h3>By month · TWD<\/h3>/);
+    // phones: a list, net beside the month, the figures under the bars
+    assert.match(page, /<ul class="splist cflist"><li><span class="sptop"><b>January<\/b><span class="amt">\+18,000<\/span><\/span>/);
+    // the other tab
+    const usd = strip((() => { sandbox.setSpendCur("cashFlowPage", "USD"); return t.cashFlowBody(report, t.periodFor("year", "2026-01-01")); })());
+    assert.match(usd, /data-cf-cur="USD" class="on"/);
+    assert.match(usd, /<span class="ccode">USD<\/span><span class="amt">−15\.00<\/span>/, "USD 25 in, 40 out");
+    sandbox.setSpendCur("cashFlowPage", "TWD");
+    // an earlier year: asked for the whole year; Next and Back to today; nothing in it
+    d.transactions = [...was.txns, tx("old", "acc-external", "a1", 100, "2024-05-01", "posted", "old")];
+    location.hash = "#cashflow?year=2025";
+    t.screenCashFlow(v);
+    await new Promise((r) => setTimeout(r, 0));
+    t.screenCashFlow(v);
+    assert.strictEqual(asked[1], "/api/reports/cash-flow?from=2025-01&to=2025-12");
+    assert.match(v.innerHTML, /data-shift="-1" >‹ Previous[^]*data-shift="1" >Next ›[^]*data-today>Back to today/);
+    assert.match(v.innerHTML, /<div class="empty">No income or spending in 2025\.<\/div>/);
+    // a year after this one is this one
+    location.hash = "#cashflow?year=2030";
+    t.screenCashFlow(v);
+    assert.match(v.innerHTML, /<span class="plabel">2026<\/span>/);
+    assert.strictEqual(asked.length, 2, "this year's figures are still there");
+    // zh-TW
+    t.setLang("zh-TW");
+    try {
+      const zh = strip(t.cashFlowBody(report, t.periodFor("year", "2026-01-01")));
+      assert.match(zh, /<span class="lab">收入<\/span>[^]*<span class="lab">支出<\/span>[^]*<span class="lab">淨額<\/span>/);
+      assert.match(zh, /<h3>每月 · TWD<\/h3>/);
+      assert.match(zh, /<th class="">月<\/th>/);
+      assert.match(zh, /1月/);
+    } finally { t.setLang("en"); }
+  } finally {
+    sandbox.api = realApi; sandbox.render = realRender; t.state.general = was.general; location.hash = was.hash; d.transactions = was.txns; t.state.cashFlowAt = null;
   }
 }]);
 later.push(["budget page (ADR 0030): the card follows the month shown, with that month's amount from the server", async () => {

@@ -455,6 +455,13 @@ html[data-width="full"] .drawer{width:calc(100vw - 24px)}
 .wphone{display:none}
 .splist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
 .sptop{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:5px}
+/* Cash flow (issue #137): income green, spending red, net in ink; per month two bars on the year's scale */
+.cfpage .amt.out{color:var(--amt-out)}.bar i.in{background:var(--amt-in)}.bar i.out{background:var(--amt-out)}
+.cfbars{display:flex;flex-direction:column;gap:3px;min-width:160px}.cfbars .bar{height:7px;min-width:0}
+.cfpage .panelhead{margin:0 0 10px}.cfpage .panelhead h3{margin:0}
+.cflegend{display:inline-flex;gap:14px;color:var(--muted);font-size:.82rem}.cflegend span{display:inline-flex;align-items:center;gap:6px}
+.cflegend i{width:10px;height:10px;border-radius:2px;background:var(--amt-in)}.cflegend i.out{background:var(--amt-out)}
+.cfsub{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:.85rem;color:var(--muted)}
 @media (max-width:800px){
   .wdesk{display:none}.wphone{display:block}
   .dw .tgrid{grid-template-columns:minmax(0,1fr)}

@@ -93,7 +93,8 @@ desktop                                  phone (≤ 800px)
 
 - `.sidebar`, 218px, dark (`--side`), sticky full height.
 - Top to bottom: brand (記數通 + KiSiauThong), `#nav` with the book pages
-  (Dashboard, Transactions, Accounts, Templates, Tags, Settings), then the
+  (Dashboard, Transactions, Accounts, Templates, Tags, Reserves, Cash flow,
+  Settings), then the
   Administration link (admins only) and the licence footer at the bottom,
   with the version under it (ADR 0018): muted monospace text, plus the teal
   `.verchip` for a nightly build, linking to Settings → About.
@@ -114,7 +115,8 @@ desktop                                  phone (≤ 800px)
   Dashboard, Transactions, **+** (raised, opens the transaction panel),
   Accounts, More. It pads for `env(safe-area-inset-bottom)`.
 - **More** opens `#moreSheet`, a bottom sheet with the remaining pages
-  (Templates, Tags, Settings; Server and Users for admins). It closes on a
+  (Templates, Tags, Reserves, Cash flow, Settings; Server and Users for
+  admins). It closes on a
   link, the backdrop, or Esc. The More tab is `.on` while one of its pages
   is shown. Its foot (`#moreVer`) shows the version like the sidebar does.
 - Keep the tab bar at five items. A new page goes into the More sheet.
@@ -316,6 +318,21 @@ Check every UI change at 390×844 and 360 wide as well as on desktop.
       "+ type" buttons (`.palgrid` / `.paladd`). Every type stays there, so a
       type can be added again. A new widget goes to the bottom and flashes.
     - There are no grips and no dragging.
+- **Cash flow** (issue #137, `#cashflow?year=2025`; the year holding today
+  when left out): a report the user opens, nothing more. A year pager
+  (`.periodnav`: ‹ Previous stops at the year of the oldest transaction,
+  Next › at this year, Back to today), `.seg.curtabs` currency tabs as on the
+  Spending widget when the year has two or more currencies (remembered per
+  device), three `.totcard` tiles for the year (Income `+` in `--amt-in`,
+  Spending `−` in `--amt-out`, Net signed in ink), then one row per month,
+  January first, up to this month: Income, Spending, Net and two thin bars
+  (`.cfbars`, income over spending) on one scale for the whole year in that
+  currency, the largest full. Phones get the same months as a `.splist`.
+  A month with neither shows zeros (muted). The server sums it
+  (`GET /api/reports/cash-flow`) as the Spending and Income widgets count:
+  posted, dated today or before, gross (a refund is income), transfers
+  between own accounts left out, never converted. No chart library, no
+  comparisons with other years, no hints.
 - **Ended budgets** (issue #59): wherever budgets are listed (the Tags page,
   the Budgets widget as table and as cards), a budget whose fixed date range
   has passed (`today > periodEnd`) moves into a `details.endedsec` below the

@@ -8,7 +8,7 @@ const I18N = {
   "zh-TW": {
     // navigation and screens
     "Dashboard": "總覽", "Transactions": "交易", "Accounts": "帳戶", "Budgets": "預算",
-    "Templates": "範本", "Tags": "標籤", "Settings": "設定", "Main": "主選單", "Menu": "選單", "More": "更多", "Recent": "最近", "Day": "日", "Year": "年", "This week": "本週", "This month": "本月", "This year": "今年", "Received": "已收入", "Since {date}": "自 {date} 起", "Edit": "編輯", "Edit budget": "編輯預算",  "Add budget": "新增預算", "New budget": "新增預算", "Budget added.": "已新增預算。", "{amount} to go": "還差 {amount}", "Target reached": "已達成目標", "On a date…": "指定日期…", "Last day": "最後一天", "{from}–{to} of {n} in all history": "全部紀錄 {n} 筆中的第 {from}–{to} 筆", "{n} per page": "每頁 {n} 筆", "Per page": "每頁筆數", "Pages": "分頁", "No transactions match your search.": "沒有符合搜尋的交易。", "Fills in": "填入", "Shortcuts": "捷徑", "+ New shortcut": "+ 新增捷徑", "No shortcuts yet. In the add form, choose ⋯ and Save as template.": "還沒有捷徑。在新增交易的表單點 ⋯，再選「存成範本」。", "More actions": "更多動作", "Save as template": "存成範本", "Type": "類型", "Filters": "篩選", "Filters · {n}": "篩選 · {n}",
+    "Templates": "範本", "Cash flow": "收支", "Tags": "標籤", "Settings": "設定", "Main": "主選單", "Menu": "選單", "More": "更多", "Recent": "最近", "Day": "日", "Year": "年", "This week": "本週", "This month": "本月", "This year": "今年", "Received": "已收入", "Since {date}": "自 {date} 起", "Edit": "編輯", "Edit budget": "編輯預算",  "Add budget": "新增預算", "New budget": "新增預算", "Budget added.": "已新增預算。", "{amount} to go": "還差 {amount}", "Target reached": "已達成目標", "On a date…": "指定日期…", "Last day": "最後一天", "{from}–{to} of {n} in all history": "全部紀錄 {n} 筆中的第 {from}–{to} 筆", "{n} per page": "每頁 {n} 筆", "Per page": "每頁筆數", "Pages": "分頁", "No transactions match your search.": "沒有符合搜尋的交易。", "Fills in": "填入", "Shortcuts": "捷徑", "+ New shortcut": "+ 新增捷徑", "No shortcuts yet. In the add form, choose ⋯ and Save as template.": "還沒有捷徑。在新增交易的表單點 ⋯，再選「存成範本」。", "More actions": "更多動作", "Save as template": "存成範本", "Type": "類型", "Filters": "篩選", "Filters · {n}": "篩選 · {n}",
     // enum labels
     "Expense": "支出", "Income": "收入", "Transfer": "轉帳",
     // hide amounts
@@ -153,6 +153,7 @@ const I18N = {
     "Your system asks for more contrast, so High contrast is in use.": "系統要求較高的對比，所以目前使用高對比。",
     // themes: custom themes, the editor and sync (issue #85, ADR 0027)
     "Amounts": "金額", "Spending": "支出", "Page": "頁面",
+    "Net": "淨額", "Loading…": "載入中…", "By month": "每月", "Income and spending": "收入與支出", "No income or spending in {year}.": "{year}沒有收入或支出。", "Could not load the cash flow: {message}": "無法載入收支：{message}",
     "Background": "背景", "Cards": "卡片", "Text": "文字",
     "Secondary text": "次要文字", "Borders": "邊框", "Accent": "強調色",
     "Sidebar": "側欄", "Sidebar text": "側欄文字", "Good": "良好",

@@ -42,6 +42,7 @@ tags:
   - { name: reserves, description: "Reserves and their allocations (ADR 0013)." }
   - { name: transactions, description: "Money movements (ADR 0013, 0014)." }
   - { name: templates, description: Transaction templates and generating what is due. }
+  - { name: reports, description: "Figures summed over periods, per currency and never converted (ADR 0011)." }
   - { name: mcp, description: "The Model Context Protocol endpoint for AI agents (ADR 0008)." }
 paths:
   /healthz:
@@ -724,6 +725,44 @@ paths:
               schema: { $ref: "#/components/schemas/State" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
+        "500": { $ref: "#/components/responses/Error" }
+  /api/reports/cash-flow:
+    get:
+      tags: [reports]
+      operationId: getCashFlow
+      summary: Income, spending and net per month
+      description: >-
+        For every month from..to (oldest first; a month with neither is listed
+        with empty totals), the posted income (external -> own account),
+        spending (own account -> external) and net (income - spending) per
+        currency, and the same for the whole range (issue #137). Only
+        transactions dated today or before count (ADR 0014); transfers between
+        own accounts are neither income nor spending; amounts are never
+        converted (ADR 0011). Gross, as the Spending and Income this month
+        widgets count: a refund is income, not less spending.
+      security: [{ session: [] }, { apiKey: [] }]
+      x-api-key-scope: read
+      parameters:
+        - name: from
+          in: query
+          required: false
+          description: The first month, YYYY-MM; January of the user's current year when left out.
+          schema: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
+        - name: to
+          in: query
+          required: false
+          description: The last month, YYYY-MM, not before from and at most 120 months after it; the user's current month when left out.
+          schema: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
+      responses:
+        "200":
+          description: The months and the range's totals.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CashFlowReport" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "405": { $ref: "#/components/responses/Error" }
         "500": { $ref: "#/components/responses/Error" }
   /api/export:
     get:
@@ -1783,6 +1822,38 @@ components:
                   currency: { type: string }
                   amountMinor: { type: integer, format: int64 }
         rev: { type: string, description: "The live revision; compare with /api/events for equality only." }
+    CashFlowTotal:
+      type: object
+      description: One currency's income, spending and net; never converted.
+      required: [currency, incomeMinor, spendingMinor, netMinor]
+      properties:
+        currency: { type: string }
+        incomeMinor: { type: integer, format: int64 }
+        spendingMinor: { type: integer, format: int64 }
+        netMinor: { type: integer, format: int64, description: "incomeMinor - spendingMinor; negative when more went out." }
+    CashFlowReport:
+      type: object
+      required: [from, to, today, months, totals]
+      properties:
+        from: { type: string, description: "The first month, YYYY-MM." }
+        to: { type: string, description: "The last month, YYYY-MM." }
+        today: { type: string, format: date, description: "The user's today." }
+        months:
+          type: array
+          description: Every month from..to, oldest first.
+          items:
+            type: object
+            required: [month, totals]
+            properties:
+              month: { type: string, description: "YYYY-MM." }
+              totals:
+                type: array
+                description: The currencies with income or spending that month, in the user's currency order.
+                items: { $ref: "#/components/schemas/CashFlowTotal" }
+        totals:
+          type: array
+          description: The whole range per currency.
+          items: { $ref: "#/components/schemas/CashFlowTotal" }
     BookData:
       type: object
       description: The plain JSON seed/import/export format (examples/sample-data.json).
