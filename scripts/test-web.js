@@ -48,7 +48,7 @@ sandbox.window = sandbox;
 vm.createContext(sandbox);
 vm.runInContext(read("i18n.js"), sandbox, { filename: "i18n.js" });
 vm.runInContext(read("theme.js"), sandbox, { filename: "theme.js" });
-vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML };", sandbox, { filename: "app.js" });
+vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML, screenIncome, incomeURL, dashGrid };", sandbox, { filename: "app.js" });
 const t = sandbox.__t;
 
 // made-up data: today is 2026-11-18; one own account with a reserve, two scheduled rows out and one in
@@ -2541,4 +2541,121 @@ later.push(["budget page (ADR 0030): the card follows the month shown, with that
     assert.match(card, /Ended /);
   } finally { sandbox.api = realApi; d.tags = was; t.state.budgetAt = null; }
 }]);
+later.push(["Income page (#125): a month from the server, its total per currency, rows by category or source, 12 months", async () => {
+  const d = t.state.data, saved = { general: t.state.general, all: d.allAccounts, ext: d.externals, tags: d.tags, hash: location.hash }, realApi = sandbox.api, asked = [];
+  const employer = { id: "x-emp", kind: "external", name: "Acme Ltd" };
+  d.allAccounts = [acc, other, ext, employer]; d.externals = [ext, employer];
+  d.tags = [{ id: "sal", name: "Salary" }];
+  t.state.general = { defaultCurrency: "TWD" };
+  const months = Array.from({ length: 12 }, (_, i) => ({ month: `${i < 2 ? 2025 : 2026}-${String(((i + 10) % 12) + 1).padStart(2, "0")}`, totals: [] }));
+  months[11].totals = [{ currency: "TWD", amountMinor: 5039900, count: 2 }, { currency: "USD", amountMinor: 2500, count: 1 }];
+  months[10].totals = [{ currency: "TWD", amountMinor: 10000000, count: 1 }];
+  const report = { month: "2026-10", today: "2026-11-18", months,
+    totals: months[11].totals,
+    byCategory: [{ tagId: "sal", currency: "TWD", amountMinor: 5000000 }, { tagId: "", currency: "TWD", amountMinor: 39900 }, { tagId: "sal", currency: "USD", amountMinor: 2500 }],
+    bySource: [{ accountId: "x-emp", currency: "TWD", amountMinor: 5000000 }, { accountId: "acc-external", currency: "TWD", amountMinor: 39900 }, { accountId: "x-emp", currency: "USD", amountMinor: 2500 }] };
+  let answer = () => Promise.resolve(report);
+  sandbox.api = (path) => { asked.push(path); return answer(); };
+  try {
+    location.hash = "#income?month=2026-10&by=source";
+    assert.strictEqual(t.currentScreen(), "income");
+    let v = view();
+    t.screenIncome(v);
+    assert.match(v.innerHTML, /Loading…/);
+    t.screenIncome(view());
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepStrictEqual(asked, ["/api/reports/income?month=2026-10&months=12"], "asked once");
+    v = view(); t.screenIncome(v);
+    const html = strip(v.innerHTML);
+    // month pager: October, Next (November is today's month) and Back to today
+    assert.match(html, /<span class="plabel">October 2026<\/span>\s*<button class="smallbtn" data-shift="1" >Next ›<\/button>\s*<button class="smallbtn" data-today>Back to today<\/button>/);
+    // the month's income per currency, green with a +, and how many transactions
+    assert.match(html, /<div class="totcard"><span class="lab">Income<\/span><span class="mamt"><span class="mprim"><span class="ccode">TWD<\/span><span class="amt in">\+50,399<\/span><\/span><span class="msec"><span class="ccode">USD<\/span><span class="amt in">\+25\.00<\/span><\/span><\/span><\/div><div class="totcard"><span class="lab">Transactions<\/span><b>3<\/b><\/div>/);
+    // currencies behind tabs, never mixed; by source: a named external opens its page at October, External is muted
+    assert.match(html, /data-income-cur="TWD" class="on" aria-pressed="true">TWD<\/button><button type="button" data-income-cur="USD"/);
+    assert.match(html, /data-by="source" class="on" aria-pressed="true">By source</);
+    assert.match(html, /<th class="">Income source<\/th>/);
+    assert.match(html, /data-go="#acct\?id=x-emp&amp;range=month&amp;at=2026-10-01">Acme Ltd<\/button>/);
+    assert.match(html, /<span class="muted">External<\/span>/);
+    assert.match(html, /99%/, "% of income");
+    assert.doesNotMatch(html.split("months up to")[0], /USD 25\.00<\/div>/, "no USD row in the TWD tab");
+    // 12 months up to October, newest first, October not a link, the others open their month
+    assert.match(html, /<h3>12 months up to October 2026<\/h3>/);
+    assert.match(html, /Total <span class="lab2">· 3 transaction\(s\)<\/span><\/span><span class="mamt"><span class="mprim"><span class="ccode">TWD<\/span><span class="amt in">\+150,399<\/span>/);
+    const desk = html.split("12 months up to")[1].split('<div class="wphone">')[0];
+    assert.ok(desk.indexOf("Oct 2026") < desk.indexOf("Sep 2026") && desk.indexOf("Sep 2026") < desk.indexOf("Nov 2025"), "newest first");
+    assert.match(desk, /<b aria-current="true">Oct 2026<\/b>/);
+    assert.match(desk, /data-go="#income\?month=2026-09&amp;by=source">Sep 2026<\/button>/);
+    // by category: Salary opens the tag page at October; no category is Uncategorised
+    location.hash = "#income?month=2026-10";
+    v = view(); t.screenIncome(v);
+    const cat = strip(v.innerHTML);
+    assert.match(cat, /data-go="#tag\?id=sal&amp;range=month&amp;at=2026-10-01">Salary<\/button>/);
+    assert.match(cat, /<span class="muted">Uncategorised<\/span>/);
+    assert.match(cat, /data-go="#income\?month=2026-09">Sep 2026/);
+    // zh-TW
+    t.setLang("zh-TW");
+    try {
+      v = view(); t.screenIncome(v);
+      assert.match(strip(v.innerHTML), /<h3>截至2026年10月的 12 個月<\/h3>/);
+      assert.match(strip(v.innerHTML), /依分類<\/button><button[^>]*>依來源/);
+    } finally { t.setLang("en"); }
+    // today's month: no month in the address, Next disabled, no Back to today; a month after today is today's
+    t.state.incomeAt = null; asked.length = 0;
+    location.hash = "#income?month=2027-01";
+    t.screenIncome(view());
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepStrictEqual(asked, ["/api/reports/income?month=2026-11&months=12"]);
+    v = view(); t.screenIncome(v);
+    assert.match(v.innerHTML, /data-shift="1" disabled>/);
+    assert.doesNotMatch(v.innerHTML, /data-today/);
+    assert.strictEqual(t.incomeURL("", "category"), "#income");
+    assert.strictEqual(t.incomeURL("2026-03", "source"), "#income?month=2026-03&by=source");
+    // nothing in 12 months: one empty state
+    t.state.incomeAt = null;
+    answer = () => Promise.resolve({ ...report, totals: [], byCategory: [], bySource: [], months: months.map((m) => ({ month: m.month, totals: [] })) });
+    t.screenIncome(view()); await new Promise((r) => setTimeout(r, 0));
+    v = view(); t.screenIncome(v);
+    assert.match(v.innerHTML, /<div class="empty">No posted income in the 12 months up to November 2026\.<\/div>/);
+    // a failed request says so
+    t.state.incomeAt = null;
+    answer = () => Promise.reject(new Error("offline"));
+    t.screenIncome(view()); await new Promise((r) => setTimeout(r, 0));
+    v = view(); t.screenIncome(v);
+    assert.match(v.innerHTML, /Could not load income: offline/);
+  } finally {
+    sandbox.api = realApi; t.state.incomeAt = null; t.state.general = saved.general;
+    d.allAccounts = saved.all; d.externals = saved.ext; d.tags = saved.tags; location.hash = saved.hash;
+  }
+}]);
+test("Income page (#125): in the sidebar and the More sheet, and the widget's Details opens it", () => {
+  const html = read("index.html");
+  assert.match(html, /<a href="#transactions" data-screen="transactions"[^>]*>Transactions<\/a>\s*<a href="#income" data-screen="income" data-i18n="Income">Income<\/a>/);
+  assert.match(html, /<a href="#income" data-tab="income">.*<span data-i18n="Income">Income<\/span><\/a>\s*<a href="#templates" data-tab="templates">/);
+  const d = t.state.data, was = d.incomeThisMonth;
+  d.incomeThisMonth = { totals: [{ currency: "TWD", amountMinor: 100, count: 1 }], byCategory: [{ tagId: "", currency: "TWD", amountMinor: 100 }], bySource: [{ accountId: "acc-external", currency: "TWD", amountMinor: 100 }] };
+  try {
+    const grid = t.dashGrid({ items: [{ id: "i1", type: "income" }, { id: "i2", type: "income", by: "source" }, { id: "s1", type: "spending" }] });
+    assert.match(grid, /<div class="panelhead"><h3>Income this month<\/h3><a class="smallbtn" href="#income">Details ›<\/a><\/div>/);
+    assert.match(grid, /<h3>Income sources this month<\/h3><a class="smallbtn" href="#income\?by=source">Details ›<\/a>/);
+    assert.match(grid, /<section class="panel dw"><h3>Spending this month<\/h3>/, "other widgets unchanged");
+  } finally { d.incomeThisMonth = was; }
+});
+test("Transactions (#125): filtered to income or spending, the period's total per currency above the days", () => {
+  const d = t.state.data, was = { period: t.state.period, filter: t.state.filter, hash: location.hash, txns: d.transactions, all: d.allAccounts };
+  try {
+    d.transactions = txns; d.allAccounts = [acc, other, ext];
+    t.state.period = t.periodFor("month", "2026-11-18");
+    location.hash = "#transactions?type=income";
+    t.screenTransactions(view());
+    let html = strip($el("#txnResults").innerHTML);
+    assert.match(html, /<div class="psum"><span>Total <span class="lab2">· 1 transaction\(s\)<\/span><\/span><span class="mamt"><span class="mprim"><span class="ccode">TWD<\/span><span class="amt in">\+52,000<\/span><\/span><\/span><\/div><section class="panel feedpanel">/, "posted only: the scheduled salary is not in it");
+    location.hash = "#transactions?type=transfer";
+    t.screenTransactions(view());
+    assert.doesNotMatch($el("#txnResults").innerHTML, /class="psum"/, "no total for transfers");
+    location.hash = "#transactions?type=income&q=salary";
+    t.screenTransactions(view());
+    assert.doesNotMatch($el("#txnResults").innerHTML, /class="psum"/, "none for a search through all of history");
+  } finally { t.state.period = was.period; t.state.filter = was.filter; location.hash = was.hash; d.transactions = was.txns; d.allAccounts = was.all; }
+});
 require("./run-tests.js")(later, n);

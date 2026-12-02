@@ -42,6 +42,7 @@ tags:
   - { name: reserves, description: "Reserves and their allocations (ADR 0013)." }
   - { name: transactions, description: "Money movements (ADR 0013, 0014)." }
   - { name: templates, description: Transaction templates and generating what is due. }
+  - { name: reports, description: "Figures summed over periods, per currency and never converted (ADR 0011)." }
   - { name: mcp, description: "The Model Context Protocol endpoint for AI agents (ADR 0008)." }
 paths:
   /healthz:
@@ -724,6 +725,42 @@ paths:
               schema: { $ref: "#/components/schemas/State" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
+        "500": { $ref: "#/components/responses/Error" }
+  /api/reports/income:
+    get:
+      tags: [reports]
+      operationId: getIncomeReport
+      summary: Income in one month and the months up to it
+      description: >-
+        Posted income (external -> own account) of one calendar month per
+        currency, by category and by source (issue #125), counted as
+        incomeThisMonth in the state counts it, and the totals of the months
+        up to and including it, oldest first. Income dated after today does
+        not count yet (ADR 0014); transfers between own accounts are not
+        income; amounts are never converted (ADR 0011).
+      security: [{ session: [] }, { apiKey: [] }]
+      x-api-key-scope: read
+      parameters:
+        - name: month
+          in: query
+          required: false
+          description: The month, YYYY-MM; the user's current month when left out.
+          schema: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
+        - name: months
+          in: query
+          required: false
+          description: How many months the series holds, ending with month (12 when left out).
+          schema: { type: integer, minimum: 1, maximum: 60, default: 12 }
+      responses:
+        "200":
+          description: The month and the series.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IncomeReport" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "405": { $ref: "#/components/responses/Error" }
         "500": { $ref: "#/components/responses/Error" }
   /api/export:
     get:
@@ -1751,38 +1788,62 @@ components:
               currency: { type: string }
               amountMinor: { type: integer, format: int64 }
         incomeThisMonth:
-          type: object
           description: "Posted income (external -> own account) dated this calendar month up to today, per currency and never converted. Transfers between own accounts are not income. An income with two categories shows on both category rows but counts once in totals."
-          required: [totals, byCategory, bySource]
-          properties:
-            totals:
-              type: array
-              items:
-                type: object
-                required: [currency, amountMinor, count]
-                properties:
-                  currency: { type: string }
-                  amountMinor: { type: integer, format: int64 }
-                  count: { type: integer, description: "Number of income transactions." }
-            byCategory:
-              type: array
-              items:
-                type: object
-                required: [tagId, currency, amountMinor]
-                properties:
-                  tagId: { type: string, description: "Empty for income without a category." }
-                  currency: { type: string }
-                  amountMinor: { type: integer, format: int64 }
-            bySource:
-              type: array
-              items:
-                type: object
-                required: [accountId, currency, amountMinor]
-                properties:
-                  accountId: { type: string, description: "The external account the money came from." }
-                  currency: { type: string }
-                  amountMinor: { type: integer, format: int64 }
+          allOf: [{ $ref: "#/components/schemas/MonthIncome" }]
         rev: { type: string, description: "The live revision; compare with /api/events for equality only." }
+    IncomeTotal:
+      type: object
+      required: [currency, amountMinor, count]
+      properties:
+        currency: { type: string }
+        amountMinor: { type: integer, format: int64 }
+        count: { type: integer, description: "Number of income transactions." }
+    MonthIncome:
+      type: object
+      description: One month's income per currency, by category and by source.
+      required: [totals, byCategory, bySource]
+      properties:
+        totals:
+          type: array
+          items: { $ref: "#/components/schemas/IncomeTotal" }
+        byCategory:
+          type: array
+          description: An income with two categories is on both rows, counted once in totals.
+          items:
+            type: object
+            required: [tagId, currency, amountMinor]
+            properties:
+              tagId: { type: string, description: "Empty for income without a category." }
+              currency: { type: string }
+              amountMinor: { type: integer, format: int64 }
+        bySource:
+          type: array
+          items:
+            type: object
+            required: [accountId, currency, amountMinor]
+            properties:
+              accountId: { type: string, description: "The external account the money came from." }
+              currency: { type: string }
+              amountMinor: { type: integer, format: int64 }
+    IncomeReport:
+      allOf:
+        - { $ref: "#/components/schemas/MonthIncome" }
+        - type: object
+          required: [month, today, months]
+          properties:
+            month: { type: string, description: "The month, YYYY-MM." }
+            today: { type: string, format: date, description: "The user's today." }
+            months:
+              type: array
+              description: Every month of the series, oldest first; a month without income has empty totals.
+              items:
+                type: object
+                required: [month, totals]
+                properties:
+                  month: { type: string, description: "YYYY-MM." }
+                  totals:
+                    type: array
+                    items: { $ref: "#/components/schemas/IncomeTotal" }
     BookData:
       type: object
       description: The plain JSON seed/import/export format (examples/sample-data.json).
