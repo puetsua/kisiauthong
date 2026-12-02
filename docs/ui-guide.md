@@ -298,7 +298,9 @@ Check every UI change at 390×844 and 360 wide as well as on desktop.
   Income this month (issue #125) puts a `.psum` total line (the tab's
   currency, its transaction count) above its rows, since an income with two
   categories sits on both rows; its rows are by category or, as a widget
-  setting, by source (the external account). Some widget types are not on
+  setting, by source (the external account). A Details `.smallbtn` beside its
+  h3 (in a `.panelhead`) opens Transactions with Type = Income and the month
+  holding today, for either kind of rows. Some widget types are not on
   the default dashboard (`extra` in `DASH_WIDGETS`, `extraWidgets` on the
   server): a user adds them in Customize.
   - **Customize dashboard, desktop:** the dashboard itself is edited, with

@@ -48,7 +48,7 @@ sandbox.window = sandbox;
 vm.createContext(sandbox);
 vm.runInContext(read("i18n.js"), sandbox, { filename: "i18n.js" });
 vm.runInContext(read("theme.js"), sandbox, { filename: "theme.js" });
-vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML };", sandbox, { filename: "app.js" });
+vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML, dashGrid, screenDashboard };", sandbox, { filename: "app.js" });
 const t = sandbox.__t;
 
 // made-up data: today is 2026-11-18; one own account with a reserve, two scheduled rows out and one in
@@ -2541,4 +2541,25 @@ later.push(["budget page (ADR 0030): the card follows the month shown, with that
     assert.match(card, /Ended /);
   } finally { sandbox.api = realApi; d.tags = was; t.state.budgetAt = null; }
 }]);
+test("Income this month (#125): no page of its own; Details opens Transactions, Type = Income, this month", () => {
+  const html = read("index.html");
+  assert.doesNotMatch(html, /#income/, "no Income page in the sidebar or the More sheet");
+  const d = t.state.data, was = { income: d.incomeThisMonth, period: t.state.period, hash: location.hash };
+  location.hash = "#income";
+  assert.strictEqual(t.currentScreen(), "dashboard", "#income is no screen");
+  d.incomeThisMonth = { totals: [{ currency: "TWD", amountMinor: 100, count: 1 }], byCategory: [{ tagId: "", currency: "TWD", amountMinor: 100 }], bySource: [{ accountId: "acc-external", currency: "TWD", amountMinor: 100 }] };
+  try {
+    const grid = t.dashGrid({ items: [{ id: "i1", type: "income" }, { id: "i2", type: "income", by: "source" }, { id: "s1", type: "spending" }] });
+    assert.match(grid, /<div class="panelhead"><h3>Income this month<\/h3><a class="smallbtn" href="#transactions\?type=income" data-income-details>Details ›<\/a><\/div>/);
+    assert.match(grid, /<h3>Income sources this month<\/h3><a class="smallbtn" href="#transactions\?type=income" data-income-details>Details ›<\/a>/);
+    assert.match(grid, /<section class="panel dw"><h3>Spending this month<\/h3>/, "other widgets unchanged");
+    // the link moves the Transactions period to the month holding today, whatever it showed before
+    const link = { listeners: {}, addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); } };
+    const v = { innerHTML: "", querySelector: () => null, querySelectorAll: (sel) => (sel === "[data-income-details]" ? [link] : []) };
+    t.state.period = t.periodFor("month", "2026-03-10");
+    t.screenDashboard(v);
+    link.listeners.click.forEach((fn) => fn());
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(t.state.period)), { mode: "month", start: "2026-11-01", end: "2026-11-30" });
+  } finally { d.incomeThisMonth = was.income; t.state.period = was.period; location.hash = was.hash; }
+});
 require("./run-tests.js")(later, n);

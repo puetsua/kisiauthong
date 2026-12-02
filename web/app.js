@@ -469,7 +469,10 @@ function dashGrid(layout) {
     const size = w.size === "half" ? " half" : "";
     // balances are bare cards: a heading only when the user gave it a title
     if (w.type === "balances") return `<section class="dw bare${size}">${w.title ? `<h3>${esc(w.title)}</h3>` : ""}${widgetBody(w.type, w)}</section>`;
-    return `<section class="panel dw${size}"><h3>${esc(widgetName(w))}</h3>${widgetBody(w.type, w)}</section>`;
+    // Income this month opens Transactions filtered to income, this month (issue #125)
+    const more = w.type === "income" ? `<a class="smallbtn" href="#transactions?type=income" data-income-details>${esc(__("Details ›"))}</a>` : "";
+    const head = more ? `<div class="panelhead"><h3>${esc(widgetName(w))}</h3>${more}</div>` : `<h3>${esc(widgetName(w))}</h3>`;
+    return `<section class="panel dw${size}">${head}${widgetBody(w.type, w)}</section>`;
   }).join("")}</div>`;
 }
 const draftItem = (id) => state.dashDraft.items.find((w) => w.id === id);
@@ -811,6 +814,8 @@ function screenDashboard(v) {
     state.customizing = true;
     render();
   });
+  // Details on Income this month: the Transactions list, Type = Income, the month holding today (the link sets the filter)
+  v.querySelectorAll("[data-income-details]").forEach((a) => a.addEventListener("click", () => { setPeriod(periodFor("month", state.data.today)); }));
   // re-render, then put focus back on the tab just picked so keyboard users stay in the widget
   v.querySelectorAll("[data-spend-cur]").forEach((b) => b.addEventListener("click", () => {
     const { widget, spendCur } = b.dataset;

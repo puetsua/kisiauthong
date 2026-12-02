@@ -166,6 +166,8 @@ body.dashdragging,body.dashdragging *{cursor:grabbing!important;user-select:none
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:18px}
 .panel h2,.panel h3{font-family:Georgia,serif;margin:0 0 10px}
 .panelhead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+/* a widget heading with a button beside the h3 (the Income widget's Details) */
+.dw>.panelhead{margin:0 0 12px}.dw>.panelhead h3{margin:0}
 table{width:100%;border-collapse:collapse}
 th,td{padding:8px 9px;border-bottom:1px solid var(--line);text-align:left;font-size:.93rem;vertical-align:top}
 th{font-size:.74rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
