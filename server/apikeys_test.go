@@ -2,6 +2,8 @@
 package main
 
 import (
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -103,20 +105,28 @@ func TestAPIKeys(t *testing.T) {
 		t.Fatalf("expiring key: %d %+v", code, withExpiry)
 	}
 	// dates: each one is built in the zone it is sent with, never the test process's own zone,
-	// so the test holds wherever and whenever it runs (issue #170); it runs again under process
-	// zones whose date often differs from UTC's to catch a date built in time.Local
-	for _, zone := range []string{"", "Asia/Taipei", "Pacific/Kiritimati", "Etc/GMT+12"} {
-		t.Run("local zone "+zone, func(t *testing.T) {
-			if zone != "" {
-				loc, err := time.LoadLocation(zone)
-				if err != nil {
-					t.Fatal(err)
-				}
-				saved := time.Local
-				time.Local = loc
-				t.Cleanup(func() { time.Local = saved })
+	// so the test holds wherever and whenever it runs (issue #170)
+	checkKeyDates(t, alice)
+}
+
+// TestAPIKeysInOtherZones runs TestAPIKeys again in child processes started under zones whose
+// date often differs from UTC's, to catch a date built in time.Local even on a UTC CI runner
+// (issue #170). The zone is set by TZ at process start: changing time.Local in a running test
+// races with the HTTP server's goroutines.
+func TestAPIKeysInOtherZones(t *testing.T) {
+	if os.Getenv("KISIAUTHONG_ZONE_CHILD") != "" {
+		t.Skip("already in a child process")
+	}
+	if testing.Short() {
+		t.Skip("starts child test processes")
+	}
+	for _, zone := range []string{"Asia/Taipei", "Pacific/Kiritimati", "Etc/GMT+12"} {
+		t.Run(zone, func(t *testing.T) {
+			cmd := exec.Command(os.Args[0], "-test.run=^TestAPIKeys$", "-test.count=1")
+			cmd.Env = append(os.Environ(), "TZ="+zone, "KISIAUTHONG_ZONE_CHILD=1")
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("TestAPIKeys with TZ=%s: %v\n%s", zone, err, out)
 			}
-			checkKeyDates(t, alice)
 		})
 	}
 }
