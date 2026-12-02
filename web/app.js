@@ -1383,6 +1383,92 @@ function screenExtAcct(v, a, params) {
   bindActions(v);
   bindDays(v);
 }
+/* ---------- cash flow (issue #137): income, spending and net per month of one year ---------- */
+// #cashflow?year=2025 (the year holding today when left out). The server sums it (GET /api/reports/cash-flow) as
+// the Spending and Income this month widgets count: posted, dated today or before (ADR 0014), per currency and never
+// converted (ADR 0011); transfers between own accounts are neither. Fetched once per year and per load of the books;
+// a live refresh shows the figures it had until the new ones arrive.
+const CF_CUR = "cashFlowPage"; // the page's currency tab, remembered per device like a widget's
+const cashFlowURL = (year) => "#cashflow" + (year ? "?year=" + year : "");
+function cashFlowCache() {
+  const c = state.cashFlowAt;
+  if (!c || c.applied !== loads.applied) state.cashFlowAt = { applied: loads.applied, map: new Map(), pending: new Set(), prev: c ? new Map([...c.prev, ...c.map]) : new Map() };
+  return state.cashFlowAt;
+}
+async function fetchCashFlow(year) {
+  const c = cashFlowCache();
+  if (c.pending.has(year)) return;
+  c.pending.add(year);
+  const now = state.data.today.slice(0, 7), to = year === now.slice(0, 4) ? now : year + "-12";
+  let got;
+  try { got = await api(`/api/reports/cash-flow?from=${year}-01&to=${to}`); } catch (e) { got = { error: e.message }; }
+  c.map.set(year, got);
+  if (state.cashFlowAt === c && currentScreen() === "cashflow") render();
+}
+const monthName = (m) => { try { return new Intl.DateTimeFormat(LANG, { month: "long" }).format(parseDay(m + "-01")); } catch (e) { return m; } };
+// k: "in" income (green, +), "out" spending (red, −), "net" (signed, in ink); nothing is 0, muted
+const cfAmt = (v, cur, k) => {
+  if (!v) return `<span class="amt zero">${esc(fmtNum(0, cur))}</span>`;
+  const s = k === "in" ? "+" : k === "out" ? "−" : v < 0 ? "−" : "+";
+  return `<span class="amt${k === "net" ? "" : " " + k}">${s}${esc(fmtNum(Math.abs(v), cur))}</span>`;
+};
+function screenCashFlow(v) {
+  const { params } = hashParts(), now = state.data.today.slice(0, 4);
+  const asked = /^\d{4}$/.test(params.get("year") || "") ? params.get("year") : now, year = asked > now ? now : asked;
+  // Previous stops at the year of the oldest transaction
+  const first = state.data.transactions.reduce((y, t) => (t.date && t.date.slice(0, 4) < y ? t.date.slice(0, 4) : y), now);
+  const p = periodFor("year", year + "-01-01");
+  const c = cashFlowCache();
+  let r = c.map.get(year);
+  if (!c.map.has(year)) { fetchCashFlow(year); r = c.prev.get(year); }
+  const nav = `<div class="periodbar"><nav class="periodnav" aria-label="${esc(__("Period"))}">
+      <button class="smallbtn" data-shift="-1" ${year <= first ? "disabled" : ""}>${esc(__("‹ Previous"))}</button>
+      <span class="plabel">${esc(periodLabel(p))}</span>
+      <button class="smallbtn" data-shift="1" ${year >= now ? "disabled" : ""}>${esc(__("Next ›"))}</button>
+      ${year !== now ? `<button class="smallbtn" data-today>${esc(__("Back to today"))}</button>` : ""}</nav></div>`;
+  let body;
+  if (!r) body = `<p class="muted">${esc(__("Loading…"))}</p>`;
+  else if (r.error) body = `<div class="empty">${esc(__("Could not load the cash flow: {message}", { message: r.error }))}</div>`;
+  else body = cashFlowBody(r, p);
+  v.innerHTML = `<div class="cfpage">${nav}${body}</div>`;
+  const go = (y) => { location.hash = cashFlowURL(y === now ? "" : y); };
+  v.querySelectorAll("[data-shift]").forEach((b) => b.addEventListener("click", () => go(String(Number(year) + parseInt(b.dataset.shift, 10)))));
+  v.querySelectorAll("[data-today]").forEach((b) => b.addEventListener("click", () => go(now)));
+  v.querySelectorAll("[data-cf-cur]").forEach((b) => b.addEventListener("click", () => {
+    setSpendCur(CF_CUR, b.dataset.cfCur);
+    render();
+    const again = document.querySelector(`[data-cf-cur="${CSS.escape(b.dataset.cfCur)}"]`);
+    if (again) again.focus();
+  }));
+}
+// the page under the year pager, from the server's report r: the year's totals, then one row per month, oldest first
+function cashFlowBody(r, p) {
+  const curs = curSort(r.totals.map((x) => x.currency));
+  if (!curs.length) return `<div class="empty">${esc(__("No income or spending in {year}.", { year: periodLabel(p) }))}</div>`;
+  const cur = spendCur(CF_CUR, curs);
+  const tabs = curs.length < 2 ? "" : `<div class="seg curtabs" role="group" aria-label="${esc(__("Currency"))}">${curs.map((x) =>
+    `<button type="button" data-cf-cur="${esc(x)}" class="${x === cur ? "on" : ""}" aria-pressed="${x === cur}">${esc(x)}</button>`).join("")}</div>`;
+  const zero = { incomeMinor: 0, spendingMinor: 0, netMinor: 0 };
+  const tot = r.totals.find((x) => x.currency === cur);
+  const tile = (label, v, k) => `<div class="totcard"><span class="lab">${esc(label)}</span><span class="mamt"><span class="mprim"><span class="ccode">${esc(cur)}</span>${cfAmt(v, cur, k)}</span></span></div>`;
+  const tiles = `<div class="totals">${tile(__("Income"), tot.incomeMinor, "in")}${tile(__("Spending"), tot.spendingMinor, "out")}${tile(__("Net"), tot.netMinor, "net")}</div>`;
+  const months = r.months.map((m) => ({ month: m.month, ...zero, ...(m.totals.find((x) => x.currency === cur) || {}) }));
+  // the bars compare every month of the year, income and spending on one scale, in this currency only
+  const top = Math.max(0, ...months.map((m) => Math.max(m.incomeMinor, m.spendingMinor)));
+  const pct = (n) => (top ? n / top * 100 : 0);
+  const bars = (m) => `<div class="cfbars" aria-hidden="true">${bar(pct(m.incomeMinor), "in")}${bar(pct(m.spendingMinor), "out")}</div>`;
+  const cols = [
+    { label: N_("Month"), v: (m) => esc(monthName(m.month)) },
+    { label: N_("Income"), num: 1, v: (m) => cfAmt(m.incomeMinor, cur, "in") },
+    { label: N_("Spending"), num: 1, v: (m) => cfAmt(m.spendingMinor, cur, "out") },
+    { label: N_("Net"), num: 1, v: (m) => cfAmt(m.netMinor, cur, "net") },
+    { label: N_("Income and spending"), v: bars },
+  ];
+  const phone = `<ul class="splist cflist">${months.map((m) => `<li><span class="sptop"><b>${esc(monthName(m.month))}</b>${cfAmt(m.netMinor, cur, "net")}</span>
+    ${bars(m)}<span class="cfsub"><span>${esc(__("Income"))} ${cfAmt(m.incomeMinor, cur, "in")}</span><span>${esc(__("Spending"))} ${cfAmt(m.spendingMinor, cur, "out")}</span></span></li>`).join("")}</ul>`;
+  const legend = `<span class="cflegend" aria-hidden="true"><span><i class="in"></i>${esc(__("Income"))}</span><span><i class="out"></i>${esc(__("Spending"))}</span></span>`;
+  return `${tabs}${tiles}<section class="panel"><div class="panelhead"><h3>${esc(__("By month"))} · ${esc(cur)}</h3>${legend}</div>${phoneSwap(colTable(cols, months), phone)}</section>`;
+}
 // the "add" tile that ends a card grid
 const addTile = (id, label, cls = "") => `<button type="button" class="addtile ${cls}" id="${id}"><span aria-hidden="true">+</span>${esc(label)}</button>`;
 function screenAccounts(v) {
@@ -3976,7 +4062,7 @@ async function drawServer() {
 /* ---------- routing ---------- */
 // leaveTo replaces a bad URL (an unknown id) instead of adding to history, so Back does not return to it
 function leaveTo(hash) { history.replaceState(null, "", hash); render(); }
-const SCREENS = { dashboard: [N_("Dashboard"), screenDashboard], theme: [N_("Settings"), screenThemeEditor], transactions: [N_("Transactions"), screenTransactions], accounts: ["Accounts", screenAccounts], templates: [N_("Templates"), screenTemplates], tags: [N_("Tags"), screenTags], tag: [N_("Category"), screenTag], reserves: [N_("Reserves"), screenReserves], reserve: [N_("Reserve"), screenReserve], acct: [N_("Account"), screenAcct], settings: [N_("Settings"), screenSettings], account: [N_("My account"), screenAccount], admin: [N_("Server"), screenAdmin], "admin/users": [N_("Users"), screenAdminUsers] };
+const SCREENS = { dashboard: [N_("Dashboard"), screenDashboard], theme: [N_("Settings"), screenThemeEditor], transactions: [N_("Transactions"), screenTransactions], accounts: ["Accounts", screenAccounts], templates: [N_("Templates"), screenTemplates], tags: [N_("Tags"), screenTags], tag: [N_("Category"), screenTag], reserves: [N_("Reserves"), screenReserves], reserve: [N_("Reserve"), screenReserve], cashflow: [N_("Cash flow"), screenCashFlow], acct: [N_("Account"), screenAcct], settings: [N_("Settings"), screenSettings], account: [N_("My account"), screenAccount], admin: [N_("Server"), screenAdmin], "admin/users": [N_("Users"), screenAdminUsers] };
 // the hash is "#screen", optionally with a query ("#transactions?q=rent")
 function hashParts() {
   const h = location.hash.replace(/^#/, ""), i = h.indexOf("?");

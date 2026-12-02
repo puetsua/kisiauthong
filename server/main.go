@@ -298,6 +298,7 @@ func newMux(webDir string) *http.ServeMux {
 	mux.HandleFunc("/api/settings", apiRW(ScopeSettings, handleSettings))
 	mux.HandleFunc("/api/export", api(ScopeRead, handleExport))
 	mux.HandleFunc("/api/state", api(ScopeRead, handleState))
+	mux.HandleFunc("/api/reports/cash-flow", api(ScopeRead, handleCashFlow))
 	mux.HandleFunc("/api/events", handleEvents)
 	mux.HandleFunc("/api/accounts", api(ScopeAccounts, handleCreateAccount))
 	mux.HandleFunc("/api/accounts/", api(ScopeAccounts, handleUpdateAccount))
