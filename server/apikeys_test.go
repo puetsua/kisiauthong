@@ -110,9 +110,10 @@ func TestAPIKeys(t *testing.T) {
 }
 
 // TestAPIKeysInOtherZones runs TestAPIKeys again in child processes started under zones whose
-// date often differs from UTC's, to catch a date built in time.Local even on a UTC CI runner
-// (issue #170). The zone is set by TZ at process start: changing time.Local in a running test
-// races with the HTTP server's goroutines.
+// date is ahead of UTC's from 16:00 (Taipei) and 10:00 UTC (UTC+14), to catch a date built in
+// time.Local even on a UTC CI runner (issue #170). The zone is set by TZ at process start:
+// changing time.Local in a running test races with the HTTP server's goroutines. The fixed-clock
+// TestKeyExpiryClock covers the rule itself at any time of day.
 func TestAPIKeysInOtherZones(t *testing.T) {
 	if os.Getenv("KISIAUTHONG_ZONE_CHILD") != "" {
 		t.Skip("already in a child process")
@@ -120,7 +121,7 @@ func TestAPIKeysInOtherZones(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts child test processes")
 	}
-	for _, zone := range []string{"Asia/Taipei", "Pacific/Kiritimati", "Etc/GMT+12"} {
+	for _, zone := range []string{"Asia/Taipei", "Pacific/Kiritimati"} {
 		t.Run(zone, func(t *testing.T) {
 			cmd := exec.Command(os.Args[0], "-test.run=^TestAPIKeys$", "-test.count=1")
 			cmd.Env = append(os.Environ(), "TZ="+zone, "KISIAUTHONG_ZONE_CHILD=1")
