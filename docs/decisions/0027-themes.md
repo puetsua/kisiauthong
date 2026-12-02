@@ -68,13 +68,11 @@ two colours.
 - **A live preview** (a small sidebar, rows with income and spending, a
   budget bar, buttons) is drawn in the colours being edited; it stays in view
   beside the form and is pinned at the top on phones.
-- **Light and dark.** A custom theme is light only until *Colours for* (at
-  the top of the colours: Light and dark · Light · Dark, issue #119) is set to
-  Light or Dark, which copies the light colours into dark to edit; Light and
-  Dark then pick the set being edited. Light only means light in either mode.
-  Going back to Light and dark when the dark colours differ from the light
-  ones asks first, in a dialog with a Copy JSON button, since the dark colours
-  are lost.
+- **Light and dark.** A custom theme is light only until Dark is first
+  picked under *Edit colours* (Light · Dark, at the top of the colours, issue
+  #119), which copies the light colours into dark to edit; Light and Dark then
+  pick the set being edited. Light only means light in either mode. The
+  editor has no way back to light only; the theme JSON (`split: false`) does.
 - **Theme JSON**: the editor shows the theme as JSON (`format:
   "kisiauthong-theme"`, `version: 1`, `name`, `basedOn`, `split`, and every
   colour in `light` and `dark`). Copy JSON copies it; *Apply pasted JSON* reads

@@ -63,9 +63,8 @@ WCAG AA (4.5:1; controls and icons 3:1).
   theme (the Settings theme cards); a custom theme adds its colours as inline
   tokens on top (`setThemeTokens` in `web/theme.js`, the editor's preview).
 - The theme editor (`#theme?id=…`, a Settings sub-page): the form on the
-  left (the name; the colours, headed by *Colours for* — Light and dark ·
-  Light · Dark, a `.seg` that both splits or joins the light and dark sets and
-  picks the one edited — then the main colours in groups with the picker under
+  left (the name; the colours, headed by *Edit colours* — Light · Dark, a
+  `.seg` that picks the set edited — then the main colours in groups with the picker under
   the chosen one's group; the theme JSON; then Delete · Cancel · Save) and the
   live preview on the right, sticky; on phones the preview is pinned under the
   top bar. A live refresh does not redraw it.
