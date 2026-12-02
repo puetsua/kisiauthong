@@ -102,8 +102,39 @@ func TestAPIKeys(t *testing.T) {
 	if code := alice.do("POST", "/api/me/keys", map[string]interface{}{"name": "Month", "scopes": []string{ScopeRead}, "expiresInDays": 30}, &withExpiry); code != 201 || withExpiry.APIKey.ExpiresAt == "" {
 		t.Fatalf("expiring key: %d %+v", code, withExpiry)
 	}
+	// dates: each one is built in the zone it is sent with, never the test process's own zone,
+	// so the test holds wherever and whenever it runs (issue #170); it runs again under process
+	// zones whose date often differs from UTC's to catch a date built in time.Local
+	for _, zone := range []string{"", "Asia/Taipei", "Pacific/Kiritimati", "Etc/GMT+12"} {
+		t.Run("local zone "+zone, func(t *testing.T) {
+			if zone != "" {
+				loc, err := time.LoadLocation(zone)
+				if err != nil {
+					t.Fatal(err)
+				}
+				saved := time.Local
+				time.Local = loc
+				t.Cleanup(func() { time.Local = saved })
+			}
+			checkKeyDates(t, alice)
+		})
+	}
+}
+
+// dayIn is the date n days from today in the IANA zone tz.
+func dayIn(t *testing.T, tz string, n int) string {
+	t.Helper()
+	loc, err := time.LoadLocation(tz)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return time.Now().In(loc).AddDate(0, 0, n).Format("2006-01-02")
+}
+
+func checkKeyDates(t *testing.T, alice *client) {
+	t.Helper()
 	// a chosen date: the key works through the end of that day in the given zone
-	day := time.Now().AddDate(0, 0, 10).Format("2006-01-02")
+	day := dayIn(t, "Asia/Taipei", 10)
 	var onDate newKey
 	if code := alice.do("POST", "/api/me/keys", map[string]interface{}{"name": "Trip", "scopes": []string{ScopeRead}, "expiresOn": day, "tz": "Asia/Taipei"}, &onDate); code != 201 {
 		t.Fatalf("key with a date: %d", code)
@@ -113,14 +144,54 @@ func TestAPIKeys(t *testing.T) {
 		t.Fatalf("expires at %q, want the end of %s in Taipei", onDate.APIKey.ExpiresAt, day)
 	}
 	for _, bad := range []map[string]interface{}{
-		{"expiresOn": time.Now().AddDate(0, 0, -1).Format("2006-01-02"), "tz": "UTC"}, // past
-		{"expiresOn": time.Now().AddDate(11, 0, 0).Format("2006-01-02"), "tz": "UTC"}, // too far
+		{"expiresOn": dayIn(t, "UTC", -1), "tz": "UTC"},                 // past
+		{"expiresOn": dayIn(t, "Asia/Taipei", -1), "tz": "Asia/Taipei"}, // past, in Taipei
+		{"expiresOn": dayIn(t, "UTC", 11*366), "tz": "UTC"},             // too far
 		{"expiresOn": "soon", "tz": "UTC"},
 		{"expiresOn": day, "tz": "Mars/Base"},
 	} {
 		bad["name"], bad["scopes"] = "bad", []string{ScopeRead}
 		if code := alice.do("POST", "/api/me/keys", bad, nil); code != 400 {
 			t.Fatalf("%v: %d", bad, code)
+		}
+	}
+}
+
+// TestKeyExpiryClock pins the clock at 2026-12-03 07:34 in Taipei, still 2026-12-02 in UTC:
+// a last day is read in the zone sent with it, and the server's own zone and the Location of
+// now play no part (issue #170).
+func TestKeyExpiryClock(t *testing.T) {
+	now := time.Date(2026, 12, 2, 23, 34, 0, 0, time.UTC)
+	cases := []struct {
+		on, tz string
+		days   int
+		want   string // "" with ok: never expires
+		ok     bool
+	}{
+		{"2026-12-02", "UTC", 0, "2026-12-03T00:00:00Z", true},         // today in UTC: works until midnight
+		{"2026-12-01", "UTC", 0, "", false},                            // yesterday in UTC
+		{"2026-12-02", "Asia/Taipei", 0, "", false},                    // yesterday in Taipei
+		{"2026-12-03", "Asia/Taipei", 0, "2026-12-03T16:00:00Z", true}, // today in Taipei
+		{"2026-12-02", "Pacific/Kiritimati", 0, "", false},             // yesterday at UTC+14
+		{"2026-12-03", "Pacific/Kiritimati", 0, "2026-12-03T10:00:00Z", true},
+		{"2026-12-01", "Etc/GMT+12", 0, "", false},                    // yesterday at UTC-12
+		{"2026-12-02", "Etc/GMT+12", 0, "2026-12-03T12:00:00Z", true}, // today at UTC-12
+		{"2026-12-02", "", 0, "2026-12-03T00:00:00Z", true},           // no zone: UTC
+		{"2037-01-01", "UTC", 0, "", false},                           // more than 10 years
+		{"2026-12-02", "Local", 0, "", false},                         // never the server's zone
+		{"", "", 30, "2027-01-01T23:34:00Z", true},
+		{"", "", 0, "", true},
+	}
+	for _, zone := range []string{"UTC", "Asia/Taipei", "Pacific/Kiritimati", "Etc/GMT+12"} {
+		loc, err := time.LoadLocation(zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range cases {
+			got, err := keyExpiry(c.on, c.tz, c.days, now.In(loc))
+			if (err == nil) != c.ok || got != c.want {
+				t.Errorf("now in %s, %q in %q, %d days: got %q, %v; want %q, ok %v", zone, c.on, c.tz, c.days, got, err, c.want, c.ok)
+			}
 		}
 	}
 }
