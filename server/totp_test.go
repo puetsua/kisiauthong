@@ -84,6 +84,9 @@ func TestTOTPSignIn(t *testing.T) {
 	if code := d.do("GET", "/api/state", nil, nil); code != 200 {
 		t.Fatalf("after the code: %d", code)
 	}
+	if code, r := guarded[2].do(d); code != 201 { // password + code: the confirmed window is open (#123)
+		t.Fatalf("an API key right after a two-step sign-in: %d %+v", code, r)
+	}
 	if code := d.do("POST", "/api/auth/totp", map[string]string{"ticket": step1.Ticket, "code": next}, nil); code != 401 {
 		t.Fatalf("a ticket was used twice: %d", code)
 	}
