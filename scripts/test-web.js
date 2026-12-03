@@ -2751,7 +2751,7 @@ later.push(["confirm it's you (#123): a guarded request asks for the password in
     const body = $el("#subDialogBody").innerHTML;
     assert.match(body, /<input name="password" type="password" autocomplete="current-password" required aria-describedby="confirmErr">/);
     assert.match(body, /<input type="text" name="username" autocomplete="username" value="alice" hidden>/, "for password managers");
-    assert.match(body, /id="confirmCancel">Cancel<\/button>.*<button class="primarybtn big" type="submit">Continue<\/button>/s);
+    assert.match(body, /<div class="formactions"><span class="grow"><\/span><button type="button" class="ghostbtn" id="confirmCancel">Cancel<\/button><button class="primarybtn" type="submit">Continue<\/button><\/div>/, "one row at the right: Cancel, then Continue");
     await d.submit("wrong horse");
     assert.strictEqual(d.sub.open, true, "still open after a wrong password");
     assert.strictEqual(d.err.hidden, false);

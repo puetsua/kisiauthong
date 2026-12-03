@@ -209,6 +209,7 @@ async function api(path, opts, retried) {
 // Turning on two-step verification, adding a passkey and creating an API key need the password confirmed on
 // this session in the last 10 minutes (issue #123). When the server asks for it, a small dialog does, and api()
 // then sends the same request again by itself. Resolves true once the password is confirmed, false on Cancel.
+// Its actions are one row at the right, like the help dialog's: Cancel (.ghostbtn), then Continue (.primarybtn).
 let confirming = null;
 function askPassword() {
   if (confirming) return confirming;
@@ -219,8 +220,7 @@ function askPassword() {
       <input type="text" name="username" autocomplete="username" value="${esc(user)}" hidden>
       ${field("Password", `<input name="password" type="password" autocomplete="current-password" required aria-describedby="confirmErr">`)}
       <p class="autherr" id="confirmErr" role="alert" hidden></p>
-      <div class="formactions"><button type="button" class="smallbtn" id="confirmCancel">${esc(__("Cancel"))}</button></div>
-      <button class="primarybtn big" type="submit">${esc(__("Continue"))}</button>
+      <div class="formactions"><span class="grow"></span><button type="button" class="ghostbtn" id="confirmCancel">${esc(__("Cancel"))}</button><button class="primarybtn" type="submit">${esc(__("Continue"))}</button></div>
     </form>`);
     const dlg = $("#subDialog"), form = $("#confirmForm"), pw = form.elements.password, err = $("#confirmErr");
     let ok = false;
