@@ -982,8 +982,12 @@ test("theme editor (#85, #119): a Settings sub-page with the name, Edit colours,
   assert.match(html, /id="themeCopy">Copy JSON<.*id="themePaste">Apply pasted JSON</s);
   assert.match(html, /id="themeDel">Delete theme<.*id="themeCancel">Cancel<.*id="themeSave">Save theme</s);
   const colours = $el("#themeColours").innerHTML;
-  // the Colours panel starts with Edit colours: Light / Dark and Copy from dark (#173); it opens on Light
-  assert.match(colours, /^<div class="tedmode"><span id="themeEditL">Edit colours<\/span><div class="seg" id="themeEditMode" role="group" aria-labelledby="themeEditL"><button type="button" data-edit-colours="light" class="on" aria-pressed="true">Light<\/button><button type="button" data-edit-colours="dark" class="" aria-pressed="false">Dark<\/button><\/div><button type="button" class="linkbtn" id="themeCopySet" aria-label="Copy from dark into the light colours">Copy from dark<\/button><\/div><div class="tgroup">/);
+  // the Colours panel starts with Edit colours: Light / Dark and nothing else in that row; it opens on Light
+  assert.match(colours, /^<div class="tedmode"><span id="themeEditL">Edit colours<\/span><div class="seg" id="themeEditMode" role="group" aria-labelledby="themeEditL"><button type="button" data-edit-colours="light" class="on" aria-pressed="true">Light<\/button><button type="button" data-edit-colours="dark" class="" aria-pressed="false">Dark<\/button><\/div><\/div><div class="tgroup">/);
+  // Copy from dark (#173) is the last thing in the panel, after the last colour group
+  assert.match(colours, /<\/div><\/div><div class="tedcopy"><button type="button" class="smallbtn" id="themeCopySet" aria-label="Copy from dark into the light colours">Copy from dark<\/button><\/div>$/);
+  assert.strictEqual(colours.indexOf("themeCopySet"), colours.lastIndexOf("themeCopySet"), "one copy button");
+  assert.ok(colours.indexOf("themeCopySet") > colours.lastIndexOf('class="tgroup"'), "below the last colour group");
   assert.deepStrictEqual([...colours.matchAll(/data-swatch="([a-z0-9-]+)"/g)].map((m) => m[1]), THEME_MAIN, "only the main colours, in groups");
   assert.match(colours, /<h3>Amounts<\/h3><div class="tswatches"><button type="button" class="tswatch" data-swatch="amt-in" aria-pressed="false">.*data-swatch="amt-out" aria-pressed="true">/s);
   assert.match(colours, /<div id="themePicker"><\/div><\/div><div class="tgroup"><h3>Page/, "the picker opens under the chosen colour's group");
@@ -1025,7 +1029,7 @@ test("theme editor (#85, #119): a Settings sub-page with the name, Edit colours,
   // zh-TW labels
   t.setLang("zh-TW");
   t.screenThemeEditor(v);
-  assert.match($el("#themeColours").innerHTML, /編輯顏色<\/span>.*>淺色<\/button>.*>深色<\/button><\/div><button type="button" class="linkbtn" id="themeCopySet" aria-label="從深色複製到淺色">從深色複製<\/button>/s);
+  assert.match($el("#themeColours").innerHTML, /編輯顏色<\/span>.*>淺色<\/button>.*>深色<\/button><\/div><\/div><div class="tgroup">.*<div class="tedcopy"><button type="button" class="smallbtn" id="themeCopySet" aria-label="從深色複製到淺色">從深色複製<\/button><\/div>$/s);
   t.pickEditColours(t.state.themeDraft, "dark");
   assert.match($el("#themeColours").innerHTML, /aria-label="從淺色複製到深色">從淺色複製<\/button>/);
   t.setLang("en");

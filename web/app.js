@@ -2511,10 +2511,11 @@ function drawThemeColours() {
   if (!d || !box) return;
   const c = draftColours(d), on = d.editing;
   box.innerHTML = `<div class="tedmode"><span id="themeEditL">${esc(__("Edit colours"))}</span><div class="seg" id="themeEditMode" role="group" aria-labelledby="themeEditL">${["light", "dark"].map((m) =>
-    `<button type="button" data-edit-colours="${m}" class="${on === m ? "on" : ""}" aria-pressed="${on === m}">${esc(__(MODE_L[m]))}</button>`).join("")}</div>`
-    + `<button type="button" class="linkbtn" id="themeCopySet" aria-label="${esc(on === "dark" ? __("Copy from light into the dark colours") : __("Copy from dark into the light colours"))}">${esc(on === "dark" ? __("Copy from light") : __("Copy from dark"))}</button></div>` + THEME_GROUPS.map(([g, items]) => `<div class="tgroup"><h3>${esc(__(g))}</h3><div class="tswatches">${items.map(([k, label]) =>
+    `<button type="button" data-edit-colours="${m}" class="${on === m ? "on" : ""}" aria-pressed="${on === m}">${esc(__(MODE_L[m]))}</button>`).join("")}</div></div>` + THEME_GROUPS.map(([g, items]) => `<div class="tgroup"><h3>${esc(__(g))}</h3><div class="tswatches">${items.map(([k, label]) =>
     `<button type="button" class="tswatch" data-swatch="${k}" aria-pressed="${d.sel === k}"><i style="background:${c[k]}"></i><span>${esc(__(label))}<small>${c[k]}</small></span></button>`).join("")}</div>`
-    + (items.some(([k]) => k === d.sel) ? `<div id="themePicker"></div>` : "") + `</div>`).join("");
+    + (items.some(([k]) => k === d.sel) ? `<div id="themePicker"></div>` : "") + `</div>`).join("")
+    // Copy from dark / light, at the bottom of the colours (#173)
+    + `<div class="tedcopy"><button type="button" class="smallbtn" id="themeCopySet" aria-label="${esc(on === "dark" ? __("Copy from light into the dark colours") : __("Copy from dark into the light colours"))}">${esc(on === "dark" ? __("Copy from light") : __("Copy from dark"))}</button></div>`;
   box.querySelectorAll("[data-edit-colours]").forEach((b) => b.addEventListener("click", () => pickEditColours(d, b.dataset.editColours)));
   $("#themeCopySet").addEventListener("click", () => copyOtherSet(d));
   box.querySelectorAll("[data-swatch]").forEach((b) => b.addEventListener("click", () => { d.sel = b.dataset.swatch; d.hue = null; drawThemeColours(); const s = $(`[data-swatch="${d.sel}"]`); if (s) s.focus(); }));

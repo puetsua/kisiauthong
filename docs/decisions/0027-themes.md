@@ -75,7 +75,8 @@ two colours.
   when the editor opens, which is not counted as a change, and so does pasted
   JSON with `split: false` or no `dark`. *Edit colours* (Light · Dark, at the
   top of the colours, issue #119) picks the set being edited and changes
-  nothing in the theme. Beside it, *Copy from dark* (on Light) or *Copy from
+  nothing in the theme; the row holds nothing else. At the bottom of the
+  colours, *Copy from dark* (on Light) or *Copy from
   light* (on Dark) replaces the colours being edited with a copy of the other
   set, after a confirm (the editor has no undo; when the two sets are already
   the same nothing is asked). A theme still kept light only shows light in
