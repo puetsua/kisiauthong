@@ -2823,7 +2823,7 @@ later.push(["confirm it's you (#123): a guarded request asks for the password in
   };
   // a fresh dialog each time: the stub elements keep their listeners
   const fresh = () => {
-    for (const id of ["#subDialog", "#confirmForm", "#confirmErr", "#confirmCancel", "#subDialogTitle", "#subDialogBody"]) elements.delete(id);
+    for (const id of ["#subDialog", "#confirmForm", "#confirmErr", "#subDialogTitle", "#subDialogBody"]) elements.delete(id);
     const sub = $el("#subDialog"), form = $el("#confirmForm"), attrs = {};
     sub.showModal = () => { sub.open = true; };
     sub.close = () => { sub.open = false; (sub.listeners.close || []).splice(0).forEach((fn) => fn()); };
@@ -2843,7 +2843,8 @@ later.push(["confirm it's you (#123): a guarded request asks for the password in
     const body = $el("#subDialogBody").innerHTML;
     assert.match(body, /<input name="password" type="password" autocomplete="current-password" required aria-describedby="confirmErr">/);
     assert.match(body, /<input type="text" name="username" autocomplete="username" value="alice" hidden>/, "for password managers");
-    assert.match(body, /<div class="formactions"><span class="grow"><\/span><button type="button" class="ghostbtn" id="confirmCancel">Cancel<\/button><button class="primarybtn" type="submit">Continue<\/button><\/div>/, "one row at the right: Cancel, then Continue");
+    assert.match(body, /<p class="autherr" id="confirmErr" role="alert" hidden><\/p>\s*<button class="primarybtn big" type="submit">Continue<\/button>\s*<\/form>/, "one action, the full-width submit of a form dialog");
+    assert.doesNotMatch(body, /Cancel|confirmCancel/, "no Cancel: ✕ and Esc close it");
     await d.submit("wrong horse");
     assert.strictEqual(d.sub.open, true, "still open after a wrong password");
     assert.strictEqual(d.err.hidden, false);
@@ -2858,12 +2859,12 @@ later.push(["confirm it's you (#123): a guarded request asks for the password in
     assert.deepStrictEqual(await sandbox.api("/api/me/keys", { method: "POST", body: "{}" }), { key: "kst_fake" });
     assert.deepStrictEqual(calls, ["api/me/keys"]);
 
-    // Cancel: the request is dropped, and errMsg shows nothing for it
+    // closed with ✕ or Esc: the request is dropped, and errMsg shows nothing for it
     keysOpen = false;
     d = fresh();
     const cancelled = sandbox.api("/api/me/keys", { method: "POST", body: "{}" });
     await tick();
-    $el("#confirmCancel").listeners.click.forEach((fn) => fn());
+    d.sub.close(); // what ✕ (a method="dialog" form) and Esc do
     await assert.rejects(cancelled, (e) => e.cancelled === true);
     $el("#toast").textContent = "";
     t.errMsg(Object.assign(new Error("cancelled"), { cancelled: true }));
@@ -2885,7 +2886,7 @@ later.push(["confirm it's you (#123): a guarded request asks for the password in
     const zh = sandbox.api("/api/me/keys", { method: "POST", body: "{}" });
     await tick();
     assert.strictEqual($el("#subDialogTitle").textContent, "確認是你");
-    assert.match($el("#subDialogBody").innerHTML, /請輸入密碼以繼續。.*<span>密碼<\/span>.*>取消<\/button>.*>繼續<\/button>/s);
+    assert.match($el("#subDialogBody").innerHTML, /請輸入密碼以繼續。.*<span>密碼<\/span>.*>繼續<\/button>/s);
     await d.submit("nope");
     assert.strictEqual(d.err.textContent, "密碼錯誤。");
     await d.submit("correct horse");
