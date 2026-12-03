@@ -745,7 +745,7 @@ dialog.helpdlg{width:min(560px,calc(100vw - 32px))}
 .tfield{display:flex;flex-direction:column;gap:4px;font-size:.86rem;color:var(--muted)}
 .tfield input{padding:9px 10px;border:1px solid var(--fieldline);border-radius:8px;font-size:1rem;color:var(--ink);background:var(--field)}
 /* Edit colours: Light / Dark, the set the editor shows (#119) */
-.tedmode{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-bottom:14px}.tedmode>span{font-size:.86rem;color:var(--muted)}.tedmode .seg{margin:0}
+.tedmode{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-bottom:14px}.tedmode>span{font-size:.86rem;color:var(--muted)}.tedmode .seg{margin:0}.tedmode .linkbtn{padding:10px 2px}
 .tgroup+.tgroup{border-top:1px solid var(--rule);margin-top:14px;padding-top:14px}
 .tgroup h3{font-size:.92rem}
 .tswatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}

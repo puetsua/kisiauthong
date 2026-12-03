@@ -68,11 +68,20 @@ two colours.
 - **A live preview** (a small sidebar, rows with income and spending, a
   budget bar, buttons) is drawn in the colours being edited; it stays in view
   beside the form and is pinned at the top on phones.
-- **Light and dark.** A custom theme is light only until Dark is first
-  picked under *Edit colours* (Light · Dark, at the top of the colours, issue
-  #119), which copies the light colours into dark to edit; Light and Dark then
-  pick the set being edited. Light only means light in either mode. The
-  editor has no way back to light only; the theme JSON (`split: false`) does.
+- **Light and dark.** Every custom theme the editor makes or saves has its
+  own light and dark colours (issue #173; kept with `split: true`). A copy of
+  a built-in theme takes both of its sets; a theme kept with light colours
+  only (made before #173, or from another device) gets dark = a copy of light
+  when the editor opens, which is not counted as a change, and so does pasted
+  JSON with `split: false` or no `dark`. *Edit colours* (Light · Dark, at the
+  top of the colours, issue #119) picks the set being edited and changes
+  nothing in the theme. Beside it, *Copy from dark* (on Light) or *Copy from
+  light* (on Dark) replaces the colours being edited with a copy of the other
+  set, after a confirm (the editor has no undo; when the two sets are already
+  the same nothing is asked). A theme still kept light only shows light in
+  either mode until it is saved. Saved from such a theme, the dark mode keeps
+  the light colours but is dark mode (for example the browser's own controls);
+  this side effect is accepted.
 - **Theme JSON**: the editor shows the theme as JSON (`format:
   "kisiauthong-theme"`, `version: 1`, `name`, `basedOn`, `split`, and every
   colour in `light` and `dark`). Copy JSON copies it; *Apply pasted JSON* reads

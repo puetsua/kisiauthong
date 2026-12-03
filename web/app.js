@@ -2398,21 +2398,27 @@ function pickTheme(patch) {
 function onThemeChange() { drawAppearance(); }
 
 // ---- the theme editor: Settings → Appearance → a custom theme (#theme?id=…) ----
-// a copy of the selected theme (built-in or custom) as a new, unsaved custom theme; light only, like
-// every new theme (the light/dark split starts off)
+// Every custom theme the editor holds has its own light and dark colours (issue #173): a theme kept
+// (or pasted) without dark colours gets a copy of its light ones. Kept with split on, as theme JSON
+// version 1 and the server expect, so older devices read the dark colours too.
+const bothSets = (light, dark) => ({ split: true, light: Object.assign({}, light), dark: Object.assign({}, dark || light) });
+// a copy of the selected theme (built-in or custom) as a new, unsaved custom theme with both sets
 function duplicateTheme() {
   const prefs = readThemePrefs(), src = customTheme(prefs.theme), base = src ? src.basedOn : prefs.theme;
-  state.themeDraft = {
-    id: newThemeId(), isNew: true, name: __("{name} (copy)", { name: src ? src.name : __(THEME_L[base]) }), basedOn: base,
-    split: !!(src && src.split), light: Object.assign({}, src ? src.light : builtinTokens(base, "light")), dark: src && src.split ? Object.assign({}, src.dark) : null,
-    editing: "light", sel: "amt-out", hue: null, saved: "",
-  };
+  const sets = src ? bothSets(src.light, src.split ? src.dark : null) : bothSets(builtinTokens(base, "light"), builtinTokens(base, "dark"));
+  state.themeDraft = Object.assign({ id: newThemeId(), isNew: true, name: __("{name} (copy)", { name: src ? src.name : __(THEME_L[base]) }), basedOn: base }, sets,
+    { editing: "light", sel: "amt-out", hue: null, saved: "" });
   state.themeDraft.initial = themeToJSON(state.themeDraft);
   location.hash = "#theme?id=" + state.themeDraft.id;
 }
-const draftOf = (t) => ({ id: t.id, isNew: false, name: t.name, basedOn: t.basedOn, split: t.split, light: Object.assign({}, t.light), dark: t.dark ? Object.assign({}, t.dark) : null, editing: "light", sel: "amt-out", hue: null, saved: themeToJSON(t) });
-const draftMode = (d) => (d.split ? d.editing : "light");
-// changed since it was opened (a new copy: since it was made), name and split included
+// a kept theme in the editor; one without dark colours gets them here, and that is not a change
+function draftOf(t) {
+  const d = Object.assign({ id: t.id, isNew: false, name: t.name, basedOn: t.basedOn }, bothSets(t.light, t.split ? t.dark : null), { editing: "light", sel: "amt-out", hue: null });
+  d.saved = themeToJSON(d);
+  return d;
+}
+// changed since it was opened (a new copy: since it was made), name included; which set is being
+// edited is not part of the theme
 const draftDirty = (d) => themeToJSON(d) !== (d.isNew ? d.initial : d.saved);
 function screenThemeEditor(v) {
   const id = hashParts().params.get("id");
@@ -2451,15 +2457,28 @@ function screenThemeEditor(v) {
   $("#themeBack").addEventListener("click", (e) => leaveThemeEditor(e, d));
   $("#themeCancel").addEventListener("click", (e) => leaveThemeEditor(e, d));
 }
-// Edit colours: Light or Dark picks the set edited; the first Dark of a light-only theme starts the
-// dark colours as a copy of the light ones. The colours, preview and JSON follow; the focus stays on the button
+// Edit colours: Light or Dark picks the set edited, which changes nothing in the theme. The colours
+// and preview follow; the focus stays on the button
 function pickEditColours(d, to) {
-  if (to === draftMode(d)) return;
-  if (to === "dark" && !d.split) { d.split = true; d.dark = Object.assign({}, d.light); }
+  if (to === d.editing) return;
   d.editing = to; d.hue = null;
-  drawThemeColours(); drawThemePreview(); drawThemeJSON();
+  drawThemeColours(); drawThemePreview();
   const b = $(`[data-edit-colours="${to}"]`);
   if (b) b.focus();
+}
+const otherSet = (mode) => (mode === "dark" ? "light" : "dark");
+// Copy from dark / light: the other set's colours replace the ones being edited, after a confirm
+// (the editor has no undo); when the two are already the same there is nothing to lose or ask
+async function copyOtherSet(d) {
+  const to = d.editing, from = otherSet(to);
+  if (JSON.stringify(d[to]) !== JSON.stringify(d[from])
+    && !(await askConfirm(to === "dark" ? __("Replace the dark colours with a copy of the light ones?") : __("Replace the light colours with a copy of the dark ones?"), __("Replace")))) return;
+  if (state.themeDraft !== d || d.editing !== to) return; // left or switched while asking
+  d[to] = Object.assign({}, d[from]); d.hue = null;
+  drawThemeColours(); drawThemePreview(); drawThemeJSON();
+  const b = $("#themeCopySet");
+  if (b) b.focus();
+  msg(to === "dark" ? __("Copied the light colours into dark.") : __("Copied the dark colours into light."));
 }
 // copyText puts text on the clipboard and confirms with a toast (done). navigator.clipboard needs a
 // secure context, so on plain http:// LAN addresses it is missing; a hidden textarea and
@@ -2486,16 +2505,18 @@ async function leaveThemeEditor(e, d) {
   e.preventDefault();
   if (await askConfirm(__("Leave without saving the changes to this theme?"), __("Leave"))) { state.themeDraft = null; location.hash = "#settings"; }
 }
-const draftColours = (d) => d[draftMode(d)];
+const draftColours = (d) => d[d.editing];
 function drawThemeColours() {
   const d = state.themeDraft, box = $("#themeColours");
   if (!d || !box) return;
-  const c = draftColours(d), on = draftMode(d);
+  const c = draftColours(d), on = d.editing;
   box.innerHTML = `<div class="tedmode"><span id="themeEditL">${esc(__("Edit colours"))}</span><div class="seg" id="themeEditMode" role="group" aria-labelledby="themeEditL">${["light", "dark"].map((m) =>
-    `<button type="button" data-edit-colours="${m}" class="${on === m ? "on" : ""}" aria-pressed="${on === m}">${esc(__(MODE_L[m]))}</button>`).join("")}</div></div>` + THEME_GROUPS.map(([g, items]) => `<div class="tgroup"><h3>${esc(__(g))}</h3><div class="tswatches">${items.map(([k, label]) =>
+    `<button type="button" data-edit-colours="${m}" class="${on === m ? "on" : ""}" aria-pressed="${on === m}">${esc(__(MODE_L[m]))}</button>`).join("")}</div>`
+    + `<button type="button" class="linkbtn" id="themeCopySet" aria-label="${esc(on === "dark" ? __("Copy from light into the dark colours") : __("Copy from dark into the light colours"))}">${esc(on === "dark" ? __("Copy from light") : __("Copy from dark"))}</button></div>` + THEME_GROUPS.map(([g, items]) => `<div class="tgroup"><h3>${esc(__(g))}</h3><div class="tswatches">${items.map(([k, label]) =>
     `<button type="button" class="tswatch" data-swatch="${k}" aria-pressed="${d.sel === k}"><i style="background:${c[k]}"></i><span>${esc(__(label))}<small>${c[k]}</small></span></button>`).join("")}</div>`
     + (items.some(([k]) => k === d.sel) ? `<div id="themePicker"></div>` : "") + `</div>`).join("");
   box.querySelectorAll("[data-edit-colours]").forEach((b) => b.addEventListener("click", () => pickEditColours(d, b.dataset.editColours)));
+  $("#themeCopySet").addEventListener("click", () => copyOtherSet(d));
   box.querySelectorAll("[data-swatch]").forEach((b) => b.addEventListener("click", () => { d.sel = b.dataset.swatch; d.hue = null; drawThemeColours(); const s = $(`[data-swatch="${d.sel}"]`); if (s) s.focus(); }));
   drawThemePicker();
 }
@@ -2537,7 +2558,7 @@ function drawThemeRatio() {
 // one main colour changed: every derived colour of that mode follows; the swatch, picker marks,
 // preview and JSON update in place (the picker keeps its pointer and focus)
 function setDraftColour(hex, sv, fromHex) {
-  const d = state.themeDraft, mode = draftMode(d), cur = d[mode];
+  const d = state.themeDraft, mode = d.editing, cur = d[mode];
   const main = {};
   for (const k of THEME_MAIN) main[k] = cur[k];
   main[d.sel] = hex;
@@ -2560,7 +2581,7 @@ function drawThemePreview() {
   const d = state.themeDraft, box = $("#themePreview");
   if (!d || !box) return;
   const c = draftColours(d), style = THEME_TOKENS.map((k) => `--${k}:${c[k]}`).join(";");
-  box.innerHTML = `<div class="themepv" data-theme="${d.basedOn}" data-mode="${draftMode(d)}" style="${style}">
+  box.innerHTML = `<div class="themepv" data-theme="${d.basedOn}" data-mode="${d.editing}" style="${style}">
     <div class="pvside"><b>記數通</b><span>${esc(__("Dashboard"))}</span><span class="on">${esc(__("Transactions"))}</span><span>${esc(__("Accounts"))}</span></div>
     <div class="pvmain">
       <div class="pvcard"><div class="pvrow"><span class="ficon t-income">↙</span><span class="pvt">${esc(__("Salary"))}<small>Bank B</small></span><span class="famt in">+${esc(fmt(5200000, "TWD"))}</span></div>
@@ -2579,7 +2600,8 @@ function applyThemeJSON(d) {
     note.className = "shint err";
     return;
   }
-  Object.assign(d, { basedOn: r.theme.basedOn, split: r.theme.split, light: r.theme.light, dark: r.theme.dark, editing: "light", hue: null });
+  // a pasted theme without dark colours (split: false, or no dark) gets a copy of its light ones
+  Object.assign(d, { basedOn: r.theme.basedOn }, bothSets(r.theme.light, r.theme.split ? r.theme.dark : null), { hue: null });
   if (r.theme.name) d.name = r.theme.name;
   render();
   const n = $("#themeJSONNote");
