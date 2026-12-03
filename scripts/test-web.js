@@ -2843,6 +2843,7 @@ later.push(["confirm it's you (#123): a guarded request asks for the password in
     const body = $el("#subDialogBody").innerHTML;
     assert.match(body, /<input name="password" type="password" autocomplete="current-password" required aria-describedby="confirmErr">/);
     assert.match(body, /<input type="text" name="username" autocomplete="username" value="alice" hidden>/, "for password managers");
+    assert.match(body, /<p class="muted">For your security, enter your password again\.<\/p>/, "says why it asks, not what the title and button say");
     assert.match(body, /<p class="autherr" id="confirmErr" role="alert" hidden><\/p>\s*<button class="primarybtn big" type="submit">Continue<\/button>\s*<\/form>/, "one action, the full-width submit of a form dialog");
     assert.doesNotMatch(body, /Cancel|confirmCancel/, "no Cancel: ✕ and Esc close it");
     await d.submit("wrong horse");
@@ -2886,7 +2887,7 @@ later.push(["confirm it's you (#123): a guarded request asks for the password in
     const zh = sandbox.api("/api/me/keys", { method: "POST", body: "{}" });
     await tick();
     assert.strictEqual($el("#subDialogTitle").textContent, "確認是你");
-    assert.match($el("#subDialogBody").innerHTML, /請輸入密碼以繼續。.*<span>密碼<\/span>.*>繼續<\/button>/s);
+    assert.match($el("#subDialogBody").innerHTML, /為了帳號安全，請再輸入一次密碼。.*<span>密碼<\/span>.*>繼續<\/button>/s);
     await d.submit("nope");
     assert.strictEqual(d.err.textContent, "密碼錯誤。");
     await d.submit("correct horse");

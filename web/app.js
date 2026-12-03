@@ -216,7 +216,7 @@ function askPassword() {
   confirming = new Promise((resolve) => {
     const user = (state.me && state.me.username) || "";
     openSubDialog(__("Confirm it's you"), `<form id="confirmForm">
-      <p class="muted">${esc(__("Enter your password to continue."))}</p>
+      <p class="muted">${esc(__("For your security, enter your password again."))}</p>
       <input type="text" name="username" autocomplete="username" value="${esc(user)}" hidden>
       ${field("Password", `<input name="password" type="password" autocomplete="current-password" required aria-describedby="confirmErr">`)}
       <p class="autherr" id="confirmErr" role="alert" hidden></p>
