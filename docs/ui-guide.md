@@ -65,7 +65,9 @@ WCAG AA (4.5:1; controls and icons 3:1).
 - The theme editor (`#theme?id=…`, a Settings sub-page): the form on the
   left (the name; the colours, headed by *Edit colours* — Light · Dark, a
   `.seg` that picks the set edited — then the main colours in groups with the picker under
-  the chosen one's group; the theme JSON; then Delete · Cancel · Save) and the
+  the chosen one's group, and at the bottom of the colours a `.smallbtn` *Copy
+  from dark* / *Copy from light* that copies the other set over the one edited
+  after a confirm; the theme JSON; then Delete · Cancel · Save) and the
   live preview on the right, sticky; on phones the preview is pinned under the
   top bar. A live refresh does not redraw it.
 
