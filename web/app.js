@@ -2176,10 +2176,19 @@ function themePrevHTML(base, mode, colours) {
   const style = colours ? ` style="${keys.map((k) => `--${k}:${colours[k]}`).join(";")}"` : "";
   return `<span class="themeprev" data-theme="${base}" data-mode="${mode}"${style} aria-hidden="true"><i class="tps"></i><span class="tpm"><span class="tpp"><i class="tpl"></i><span class="tpa"><i class="tpin"></i><i class="tpout"></i></span></span><i class="tpacc"></i></span></span>`;
 }
+const PENCIL_SVG = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+// a theme card; a custom one sits in a wrapper with its edit button at the bottom right (a button
+// cannot hold another button), so picking and editing are two controls side by side
 function themeCardHTML(id, prefs, mode, custom) {
   const on = prefs.theme === id;
   const prev = custom ? themePrevHTML(custom.basedOn, custom.split ? mode : "light", custom.split && mode === "dark" ? custom.dark : custom.light) : themePrevHTML(id, mode);
-  return `<button type="button" class="themecard" data-theme-pick="${esc(id)}" aria-pressed="${on}">${prev}<b>${esc(custom ? custom.name : __(THEME_L[id]))}</b></button>`;
+  const card = `<button type="button" class="themecard" data-theme-pick="${esc(id)}" aria-pressed="${on}">${prev}<b>${esc(custom ? custom.name : __(THEME_L[id]))}</b></button>`;
+  return custom ? `<div class="themeslot">${card}<button type="button" class="themeedit" data-theme-edit="${esc(id)}" aria-label="${esc(__("Edit {name}", { name: custom.name }))}">${PENCIL_SVG}</button></div>` : card;
+}
+// the add card, last in the grid: a copy of the selected theme; the size of a theme card (an invisible
+// preview and name hold it), showing only a large +
+function themeAddHTML(full) {
+  return `<button type="button" class="themecard themeadd" id="themeDup" aria-label="${esc(__("Duplicate as a custom theme"))}"${full ? " disabled" : ""}><span class="themeprev" aria-hidden="true"></span><b aria-hidden="true">&nbsp;</b><span class="addplus" aria-hidden="true">+</span></button>`;
 }
 
 // ---- sync (ADR 0027): two separate opt-ins, both off by default, kept per device ----
@@ -2358,13 +2367,11 @@ function drawAppearance(focus) {
   if (!tp || !mp) return;
   const a = document.activeElement;
   const had = a && a.dataset;
-  focus = focus || (had && had.themePick ? `[data-theme-pick="${had.themePick}"]` : had && had.modePick ? `[data-mode-pick="${had.modePick}"]` : a && a.id && /^(syncCustom|syncSelected|syncCustomHelp|syncSelectedHelp|syncRetry|themeDup|themeEdit)$/.test(a.id) ? "#" + a.id : "");
+  focus = focus || (had && had.themePick ? `[data-theme-pick="${had.themePick}"]` : had && had.themeEdit ? `[data-theme-edit="${had.themeEdit}"]` : had && had.modePick ? `[data-mode-pick="${had.modePick}"]`
+    : a && a.id && /^(syncCustom|syncSelected|syncCustomHelp|syncSelectedHelp|syncRetry|themeDup)$/.test(a.id) ? "#" + a.id : "");
   const prefs = readThemePrefs(), sys = systemAppearance(), shown = resolveTheme(prefs, sys), customs = readCustomThemes();
-  const sel = customTheme(prefs.theme, customs);
-  tp.innerHTML = `<div class="themecards">${THEMES.map((t) => themeCardHTML(t, prefs, shown.mode)).join("")}</div>`
-    + (customs.length ? `<p class="setlabel">${esc(__("My themes"))}</p><div class="themecards">${customs.map((t) => themeCardHTML(t.id, prefs, shown.mode, t)).join("")}</div>` : "")
-    + `<div class="sbtns themebtns"><button type="button" class="smallbtn" id="themeDup"${customs.length >= MAX_CUSTOM_THEMES ? " disabled" : ""}>${esc(__("Duplicate as a custom theme"))}</button>`
-    + (sel ? `<button type="button" class="smallbtn" id="themeEdit">${esc(__("Edit {name}", { name: sel.name }))}</button>` : "") + `</div>`
+  // one grid: the built-in cards, the custom ones (each with its edit button), then the + card
+  tp.innerHTML = `<div class="themecards">${THEMES.map((t) => themeCardHTML(t, prefs, shown.mode)).join("")}${customs.map((t) => themeCardHTML(t.id, prefs, shown.mode, t)).join("")}${themeAddHTML(customs.length >= MAX_CUSTOM_THEMES)}</div>`
     + (customs.length >= MAX_CUSTOM_THEMES ? `<p class="shint">${esc(__("{n} custom themes is the most a device keeps.", { n: MAX_CUSTOM_THEMES }))}</p>` : "")
     + (sys.moreContrast ? `<p class="shint">${esc(__("Your system asks for more contrast, so High contrast is in use."))}</p>` : "");
   mp.innerHTML = `<div class="seg modeseg">${THEME_MODES.map((m) => `<button type="button" data-mode-pick="${m}" class="${prefs.mode === m ? "on" : ""}" aria-pressed="${prefs.mode === m}">${esc(__(MODE_L[m]))}</button>`).join("")}</div>`;
@@ -2372,7 +2379,7 @@ function drawAppearance(focus) {
   tp.querySelectorAll("[data-theme-pick]").forEach((b) => b.addEventListener("click", () => pickTheme({ theme: b.dataset.themePick })));
   mp.querySelectorAll("[data-mode-pick]").forEach((b) => b.addEventListener("click", () => pickTheme({ mode: b.dataset.modePick })));
   $("#themeDup").addEventListener("click", duplicateTheme);
-  if (sel) $("#themeEdit").addEventListener("click", () => { state.themeDraft = null; location.hash = "#theme?id=" + sel.id; });
+  tp.querySelectorAll("[data-theme-edit]").forEach((b) => b.addEventListener("click", () => { state.themeDraft = null; location.hash = "#theme?id=" + b.dataset.themeEdit; }));
   if (sy) {
     $("#syncCustom").addEventListener("change", (e) => setThemeSync({ custom: e.target.checked }));
     $("#syncSelected").addEventListener("change", (e) => setThemeSync({ selected: e.target.checked }));

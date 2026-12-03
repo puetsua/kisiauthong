@@ -163,7 +163,7 @@ const I18N = {
     "Sync failed at {time}: {message}. The themes are still on this device.": "{time} 同步失敗：{message}。主題仍保存在這台裝置。", "Retry": "重試", "Synced at {time}": "{time} 已同步",
     "Not synced yet.": "尚未同步。", "Sync themes across devices": "跨裝置主題同步", "Sync theme selection": "主題選擇同步",
     "Custom themes are no longer synced. The copies on the server stay.": "已停止同步自訂主題。伺服器上的副本會保留。", "The selected theme is no longer synced.": "已停止同步目前選擇的主題。",
-    "My themes": "我的主題", "Duplicate as a custom theme": "複製為自訂主題", "{n} custom themes is the most a device keeps.": "每台裝置最多保留 {n} 個自訂主題。",
+    "Duplicate as a custom theme": "複製為自訂主題", "{n} custom themes is the most a device keeps.": "每台裝置最多保留 {n} 個自訂主題。",
     "{name} (copy)": "{name}（副本）", "Edit theme": "編輯主題",
     "Edit colours": "編輯顏色", "Colours": "顏色", "Theme JSON": "主題 JSON",
     "Copy JSON": "複製 JSON", "Apply pasted JSON": "套用貼上的 JSON", "Delete theme": "刪除主題",

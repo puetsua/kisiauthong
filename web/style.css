@@ -704,6 +704,21 @@ dialog .iconpick label{margin:0;display:block;cursor:pointer}
 .themecard[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
 .themecard:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
 .themecard b{font-size:.92rem;padding:0 4px;overflow-wrap:anywhere}
+/* a custom card: the pick button fills the wrapper, the edit button sits over its bottom-right corner
+   (issue 118); the name leaves room for it */
+.themeslot{position:relative;display:grid;min-width:0}
+.themeslot .themecard b{padding-right:36px}
+.themeedit{position:absolute;right:6px;bottom:5px;display:grid;place-items:center;width:30px;height:30px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--muted);cursor:pointer}
+.themeedit::before{content:"";position:absolute;inset:-5px} /* a 40px touch target */
+.themeedit:hover{color:var(--accent);border-color:var(--accent2)}
+.themeedit:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+/* the + card: a theme card's size (an invisible preview and name inside), dashed, only a large + */
+.themeadd{position:relative;border-style:dashed;background:transparent}
+.themeadd .themeprev,.themeadd b{visibility:hidden}
+.themeadd .addplus{position:absolute;inset:0;display:grid;place-items:center;font-size:2.2rem;line-height:1;color:var(--accent)}
+.themeadd:hover:not(:disabled){background:var(--accentsoft)}
+.themeadd:disabled{cursor:default;opacity:.45}
+.themeadd:disabled:hover{border-color:var(--line)}
 .themeprev{display:grid;grid-template-columns:22% minmax(0,1fr);height:58px;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:var(--bg)}
 .themeprev .tps{background:var(--side)}
 .themeprev .tpm{padding:6px;display:flex;flex-direction:column;gap:5px;min-width:0}
@@ -713,8 +728,6 @@ dialog .iconpick label{margin:0;display:block;cursor:pointer}
 .themeprev .tpin{background:var(--amt-in)}.themeprev .tpout{background:var(--amt-out)}
 .themeprev .tpacc{height:6px;width:45%;border-radius:3px;background:var(--accent)}
 .sc .modeseg{margin-top:0}
-.themebtns{margin-top:12px}
-.sc .setlabel{margin-top:14px}
 /* Settings → Appearance → Sync (ADR 0027): two checkboxes, then where the themes stand */
 .checkrow{display:flex;gap:10px;align-items:center;margin:0 0 8px;font-size:.95rem;color:var(--ink);cursor:pointer}
 .checkrow input,.sc .checkrow input{width:18px;height:18px;margin:0;padding:0;flex:none;accent-color:var(--accent)} /* not .sc input's full-width field */

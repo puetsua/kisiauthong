@@ -677,8 +677,9 @@ test("Settings → Appearance (#85): after Display, theme cards each drawn in th
   for (const [k, name] of [["default", "Default"], ["contrast", "High contrast"], ["warm", "Warm"], ["cool", "Cool"]]) {
     assert.match(cards, new RegExp(`<button type="button" class="themecard" data-theme-pick="${k}" aria-pressed="${k === "warm"}"><span class="themeprev" data-theme="${k}" data-mode="dark" aria-hidden="true">.*?<b>${name}</b></button>`));
   }
-  assert.match(cards, /id="themeDup">Duplicate as a custom theme</);
-  assert.doesNotMatch(cards, /My themes|themeEdit/, "no custom themes yet");
+  // one grid ending in the + card, which copies the selected theme; no label, no button row (#118)
+  assert.match(cards, /^<div class="themecards">.*<button type="button" class="themecard themeadd" id="themeDup" aria-label="Duplicate as a custom theme"><span class="themeprev" aria-hidden="true"><\/span><b aria-hidden="true">&nbsp;<\/b><span class="addplus" aria-hidden="true">\+<\/span><\/button><\/div>/s);
+  assert.doesNotMatch(cards, /setlabel|sbtns|data-theme-edit|themeslot/, "no custom themes yet, built-in cards have no edit button");
   // sync is off until asked for, and says where the themes are; it is drawn in Settings → Sync (#104)
   assert.doesNotMatch(html.slice(html.indexOf('id="set-appearance"'), html.indexOf('id="set-sync"')), /themeSync/, "not under Appearance");
   const sync = $el("#themeSync").innerHTML;
@@ -785,8 +786,10 @@ test("theme sync (#85): Settings shows the custom themes, the sync choices and e
   t.state.themeSync = {};
   t.drawAppearance();
   const cards = $el("#themePick").innerHTML, sync = $el("#themeSync").innerHTML;
-  assert.match(cards, /<p class="setlabel">My themes<\/p><div class="themecards"><button type="button" class="themecard" data-theme-pick="thm-cccccc" aria-pressed="true"><span class="themeprev" data-theme="cool" data-mode="light" style="--bg:#334455;/);
-  assert.match(cards, /id="themeEdit">Edit Sand</);
+  // the custom card follows the built-in ones in the same grid, wrapped with its edit button, before the + card (#118)
+  assert.match(cards, /data-theme-pick="cool" [^]*?<\/button><div class="themeslot"><button type="button" class="themecard" data-theme-pick="thm-cccccc" aria-pressed="true"><span class="themeprev" data-theme="cool" data-mode="light" style="--bg:#334455;/);
+  assert.match(cards, /<b>Sand<\/b><\/button><button type="button" class="themeedit" data-theme-edit="thm-cccccc" aria-label="Edit Sand"><svg [^>]*aria-hidden="true">.*?<\/svg><\/button><\/div><button type="button" class="themecard themeadd" id="themeDup"/s);
+  assert.strictEqual((cards.match(/class="themecards"/g) || []).length, 1, "one grid");
   assert.match(sync, /id="syncCustom" checked>.*id="syncSelected" >/s);
   assert.match(sync, /class="syncstate ok" role="status"><span class="dot"><\/span><span>Synced at /);
   assert.doesNotMatch(sync, /mode is not synced/, "the (i) help says it, not a line under the boxes");
@@ -805,6 +808,50 @@ test("theme sync (#85): Settings shows the custom themes, the sync choices and e
   t.setLang("en");
   t.state.themeSync = {};
   sandbox.localStorage = { getItem: () => null, setItem: () => {} };
+});
+
+test("Settings → Appearance (#118): the + card is disabled at the limit, each custom card's edit button opens it, focus stays put", () => {
+  const list = Array.from({ length: 20 }, (_, i) => fakeTheme("thm-" + String(i).padStart(6, "a"), "Fake " + i, "2026-11-24T01:00:00.000Z"));
+  const store = { "kisiauthong.themes": JSON.stringify(list), "kisiauthong.theme": JSON.stringify({ theme: "warm", mode: "light" }) };
+  sandbox.localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, val) => { store[k] = String(val); }, removeItem: (k) => { delete store[k]; } };
+  const tp = $el("#themePick"), saved = tp.querySelectorAll;
+  try {
+    t.drawAppearance();
+    let cards = tp.innerHTML;
+    assert.strictEqual((cards.match(/class="themeedit"/g) || []).length, 20, "an edit button on every custom card");
+    assert.match(cards, /id="themeDup" aria-label="Duplicate as a custom theme" disabled>/);
+    assert.match(cards, /<\/button><\/div><p class="shint">20 custom themes is the most a device keeps\.<\/p>/, "the hint stays, under the grid");
+    // the edit button opens its own theme, whichever is selected
+    const edits = [{ dataset: { themeEdit: "thm-aaaaab" }, listeners: {} }];
+    edits.forEach((b) => { b.addEventListener = (type, fn) => { b.listeners[type] = fn; }; });
+    tp.querySelectorAll = (sel) => (sel === "[data-theme-edit]" ? edits : []);
+    t.state.themeDraft = { id: "x" };
+    t.drawAppearance();
+    edits[0].listeners.click();
+    assert.strictEqual(location.hash, "#theme?id=thm-aaaaab");
+    assert.strictEqual(t.state.themeDraft, null);
+    tp.querySelectorAll = saved;
+    // a redraw gives the keyboard back to the edit button, or the + card, that had it
+    let hits = [];
+    const target = (sel) => elements.set(sel, { focus: () => hits.push(sel), addEventListener: () => {} });
+    target('[data-theme-edit="thm-aaaaac"]'); target("#themeDup");
+    docProps.activeElement = { id: "", dataset: { themeEdit: "thm-aaaaac" } };
+    t.drawAppearance();
+    docProps.activeElement = { id: "themeDup", dataset: {} };
+    t.drawAppearance();
+    assert.deepStrictEqual(hits, ['[data-theme-edit="thm-aaaaac"]', "#themeDup"]);
+    t.setLang("zh-TW");
+    t.drawAppearance();
+    cards = tp.innerHTML;
+    assert.match(cards, /aria-label="編輯「Fake 0」"/);
+    assert.match(cards, /id="themeDup" aria-label="複製為自訂主題" disabled>.*每台裝置最多保留 20 個自訂主題。/s);
+  } finally {
+    t.setLang("en");
+    tp.querySelectorAll = saved;
+    elements.delete('[data-theme-edit="thm-aaaaac"]'); elements.delete("#themeDup"); delete docProps.activeElement;
+    location.hash = "";
+    sandbox.localStorage = { getItem: () => null, setItem: () => {} };
+  }
 });
 
 test("Settings → Sync (#104): its own section after Appearance, with live updates, the last fetch and the theme sync choices", () => {
