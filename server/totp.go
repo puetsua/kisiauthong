@@ -204,7 +204,7 @@ func handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 	}
 	dropTicket(body.Ticket)
 	signinFailures.reset(clientKey(r))
-	finishSignIn(w, r, uid)
+	finishSignIn(w, r, uid, true) // the ticket came from the password, minutes ago at most
 }
 
 /* ---------- My account: turning TOTP on and off ---------- */
@@ -213,6 +213,9 @@ func handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 func handleTOTPSetup(w http.ResponseWriter, r *http.Request, u *User) {
 	if r.Method != http.MethodPost {
 		writeErr(w, 405, "POST only")
+		return
+	}
+	if !requireRecentConfirm(w, r) {
 		return
 	}
 	if u.TOTPEnabled {

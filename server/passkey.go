@@ -156,6 +156,9 @@ func handlePasskeys(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		writeJSON(w, 200, out)
 	case http.MethodPost:
+		if !requireRecentConfirm(w, r) {
+			return
+		}
 		rp, err := relyingParty(r)
 		if err != nil {
 			writeErr(w, 400, err.Error())
@@ -307,7 +310,7 @@ func handlePasskeyLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	signinFailures.reset(key)
-	finishSignIn(w, r, who.u.ID)
+	finishSignIn(w, r, who.u.ID, false) // no password: adding a sign-in method asks for it first
 }
 
 // Migration 10: passkeys.

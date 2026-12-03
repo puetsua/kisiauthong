@@ -160,6 +160,9 @@ func handleKeys(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		writeJSON(w, 200, out)
 	case http.MethodPost:
+		if !requireRecentConfirm(w, r) {
+			return
+		}
 		var body struct {
 			Name          string   `json:"name"`
 			Scopes        []string `json:"scopes"`

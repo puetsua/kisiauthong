@@ -276,12 +276,43 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "500": { $ref: "#/components/responses/Error" }
+  /api/me/confirm:
+    post:
+      tags: [me]
+      operationId: confirmPassword
+      summary: Confirm the password on this session
+      description: >-
+        The right password lets this session, and only this one, turn on two-step
+        verification, begin adding a passkey and create API keys for the next 10
+        minutes (fixed, not extended by use). Signing in with the password, or
+        changing it, opens the same window. A wrong password answers 403 and counts
+        toward the sign-in throttling (429 after too many failures).
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, format: password }
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "500": { $ref: "#/components/responses/Error" }
   /api/me/totp/setup:
     post:
       tags: [me]
       operationId: setUpTOTP
       summary: Start turning on two-step verification
-      description: Makes a new secret; POST /api/me/totp/enable with a code from it turns it on.
+      description: >-
+        Makes a new secret; POST /api/me/totp/enable with a code from it turns it on.
+        Needs the password confirmed on this session in the last 10 minutes; otherwise
+        403 with reason confirm_password (see POST /api/me/confirm).
       security: [{ session: [] }]
       responses:
         "200":
@@ -296,7 +327,7 @@ paths:
                   uri: { type: string, description: "otpauth://totp/…" }
                   qr: { type: string, description: "A data:image/png;base64 URL." }
         "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/ConfirmPassword" }
         "409": { $ref: "#/components/responses/Error" }
         "500": { $ref: "#/components/responses/Error" }
   /api/me/totp/enable:
@@ -364,7 +395,10 @@ paths:
       tags: [me]
       operationId: beginPasskey
       summary: Begin adding a passkey
-      description: Answers WebAuthn creation options; POST /api/me/passkeys/finish completes it.
+      description: >-
+        Answers WebAuthn creation options; POST /api/me/passkeys/finish completes it.
+        Needs the password confirmed on this session in the last 10 minutes; otherwise
+        403 with reason confirm_password (see POST /api/me/confirm).
       security: [{ session: [] }]
       responses:
         "200":
@@ -374,7 +408,7 @@ paths:
               schema: { $ref: "#/components/schemas/WebAuthnCeremony" }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/ConfirmPassword" }
         "500": { $ref: "#/components/responses/Error" }
   /api/me/passkeys/finish:
     post:
@@ -479,7 +513,10 @@ paths:
       tags: [me]
       operationId: createAPIKey
       summary: Create an API key
-      description: At most 50 keys per user (409). expiresOn wins over expiresInDays.
+      description: >-
+        At most 50 keys per user (409). expiresOn wins over expiresInDays. Needs the
+        password confirmed on this session in the last 10 minutes; otherwise 403 with
+        reason confirm_password (see POST /api/me/confirm).
       security: [{ session: [] }]
       requestBody:
         required: true
@@ -507,7 +544,7 @@ paths:
                   apiKey: { $ref: "#/components/schemas/APIKey" }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/ConfirmPassword" }
         "409": { $ref: "#/components/responses/Error" }
         "500": { $ref: "#/components/responses/Error" }
   /api/me/keys/{id}:
@@ -1417,6 +1454,18 @@ components:
             type: object
             required: [error]
             properties: { error: { type: string } }
+    ConfirmPassword:
+      description: >-
+        Refused. With reason confirm_password, the session has not confirmed the
+        password in the last 10 minutes: POST /api/me/confirm, then send the request again.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: { type: string }
+              reason: { type: string, enum: [confirm_password] }
     Ok:
       description: Done.
       content:

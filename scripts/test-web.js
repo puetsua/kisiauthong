@@ -48,7 +48,7 @@ sandbox.window = sandbox;
 vm.createContext(sandbox);
 vm.runInContext(read("i18n.js"), sandbox, { filename: "i18n.js" });
 vm.runInContext(read("theme.js"), sandbox, { filename: "theme.js" });
-vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, pickEditColours, copyOtherSet, applyThemeJSON, saveThemeDraft, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML, dashGrid, screenDashboard, screenCashFlow, cashFlowBody };", sandbox, { filename: "app.js" });
+vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, pickEditColours, copyOtherSet, applyThemeJSON, saveThemeDraft, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML, dashGrid, screenDashboard, screenCashFlow, cashFlowBody, errMsg };", sandbox, { filename: "app.js" });
 const t = sandbox.__t;
 
 // made-up data: today is 2026-11-18; one own account with a reserve, two scheduled rows out and one in
@@ -2806,4 +2806,92 @@ test("Income this month (#125): no page of its own; Details opens Transactions, 
     assert.deepStrictEqual(JSON.parse(JSON.stringify(t.state.period)), { mode: "month", start: "2026-11-01", end: "2026-11-30" });
   } finally { d.incomeThisMonth = was.income; t.state.period = was.period; location.hash = was.hash; }
 });
+later.push(["confirm it's you (#123): a guarded request asks for the password in place, then runs again by itself", async () => {
+  const realFetch = sandbox.fetch, wasMe = t.state.me, calls = [];
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const reply = (status, body) => Promise.resolve({ ok: status < 300, status, statusText: "", json: async () => body });
+  let keysOpen = false, keysAlways403 = false;
+  sandbox.fetch = (url, opts) => {
+    calls.push(url + (opts && opts.body && url.endsWith("confirm") ? " " + JSON.parse(opts.body).password : ""));
+    if (url === "api/me/confirm") {
+      if (JSON.parse(opts.body).password !== "correct horse") return reply(403, { error: "wrong password" });
+      keysOpen = true;
+      return reply(200, { ok: true });
+    }
+    if (url === "api/me/keys") return keysOpen && !keysAlways403 ? reply(201, { key: "kst_fake" }) : reply(403, { error: "confirm your password to continue", reason: "confirm_password" });
+    return reply(404, { error: "not found" });
+  };
+  // a fresh dialog each time: the stub elements keep their listeners
+  const fresh = () => {
+    for (const id of ["#subDialog", "#confirmForm", "#confirmErr", "#subDialogTitle", "#subDialogBody"]) elements.delete(id);
+    const sub = $el("#subDialog"), form = $el("#confirmForm"), attrs = {};
+    sub.showModal = () => { sub.open = true; };
+    sub.close = () => { sub.open = false; (sub.listeners.close || []).splice(0).forEach((fn) => fn()); };
+    const pw = { value: "", focus: () => {}, select: () => {}, setAttribute: (k, v) => { attrs[k] = v; }, removeAttribute: (k) => { delete attrs[k]; } };
+    form.elements = { password: pw };
+    const submit = async (value) => { pw.value = value; await Promise.all(form.listeners.submit.map((fn) => fn({ preventDefault: () => {} }))); await tick(); };
+    return { sub, pw, attrs, submit, err: $el("#confirmErr") };
+  };
+  try {
+    t.state.me = { username: "alice" };
+    // wrong password: the error on the field, the dialog stays; the right one: the request runs again
+    let d = fresh();
+    const made = sandbox.api("/api/me/keys", { method: "POST", body: "{}" });
+    await tick();
+    assert.strictEqual(d.sub.open, true, "the dialog asks");
+    assert.strictEqual($el("#subDialogTitle").textContent, "Confirm it's you");
+    const body = $el("#subDialogBody").innerHTML;
+    assert.match(body, /<input name="password" type="password" autocomplete="current-password" required aria-describedby="confirmErr">/);
+    assert.match(body, /<input type="text" name="username" autocomplete="username" value="alice" hidden>/, "for password managers");
+    assert.match(body, /<p class="muted">For your security, enter your password again\.<\/p>/, "says why it asks, not what the title and button say");
+    assert.match(body, /<p class="autherr" id="confirmErr" role="alert" hidden><\/p>\s*<button class="primarybtn big" type="submit">Continue<\/button>\s*<\/form>/, "one action, the full-width submit of a form dialog");
+    assert.doesNotMatch(body, /Cancel|confirmCancel/, "no Cancel: ✕ and Esc close it");
+    await d.submit("wrong horse");
+    assert.strictEqual(d.sub.open, true, "still open after a wrong password");
+    assert.strictEqual(d.err.hidden, false);
+    assert.strictEqual(d.err.textContent, "Wrong password.");
+    assert.strictEqual(d.attrs["aria-invalid"], "true");
+    await d.submit("correct horse");
+    assert.strictEqual(d.sub.open, false, "closed once confirmed");
+    assert.deepStrictEqual(await made, { key: "kst_fake" }, "the original request ran again");
+    assert.deepStrictEqual(calls, ["api/me/keys", "api/me/confirm wrong horse", "api/me/confirm correct horse", "api/me/keys"]);
+    // within the window the next action asks nothing
+    calls.length = 0;
+    assert.deepStrictEqual(await sandbox.api("/api/me/keys", { method: "POST", body: "{}" }), { key: "kst_fake" });
+    assert.deepStrictEqual(calls, ["api/me/keys"]);
+
+    // closed with ✕ or Esc: the request is dropped, and errMsg shows nothing for it
+    keysOpen = false;
+    d = fresh();
+    const cancelled = sandbox.api("/api/me/keys", { method: "POST", body: "{}" });
+    await tick();
+    d.sub.close(); // what ✕ (a method="dialog" form) and Esc do
+    await assert.rejects(cancelled, (e) => e.cancelled === true);
+    $el("#toast").textContent = "";
+    t.errMsg(Object.assign(new Error("cancelled"), { cancelled: true }));
+    assert.strictEqual($el("#toast").textContent, "", "no toast for a cancelled request");
+
+    // asked once only: if the server still refuses after confirming, that is the error shown
+    keysAlways403 = true;
+    d = fresh();
+    const refused = assert.rejects(sandbox.api("/api/me/keys", { method: "POST", body: "{}" }), /confirm your password to continue/);
+    await tick();
+    await d.submit("correct horse");
+    await refused;
+    assert.strictEqual(d.sub.open, false, "no second dialog");
+
+    // zh-TW
+    t.setLang("zh-TW");
+    keysOpen = false; keysAlways403 = false;
+    d = fresh();
+    const zh = sandbox.api("/api/me/keys", { method: "POST", body: "{}" });
+    await tick();
+    assert.strictEqual($el("#subDialogTitle").textContent, "確認是你");
+    assert.match($el("#subDialogBody").innerHTML, /為了帳號安全，請再輸入一次密碼。.*<span>密碼<\/span>.*>繼續<\/button>/s);
+    await d.submit("nope");
+    assert.strictEqual(d.err.textContent, "密碼錯誤。");
+    await d.submit("correct horse");
+    await zh;
+  } finally { sandbox.fetch = realFetch; t.state.me = wasMe; t.setLang("en"); }
+}]);
 require("./run-tests.js")(later, n);
