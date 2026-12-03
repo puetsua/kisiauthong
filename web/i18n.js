@@ -44,6 +44,8 @@ const I18N = {
     "Remove this passkey? You will no longer be able to sign in with it.": "要移除這把通行金鑰嗎？之後就不能再用它登入。",
     "Passkey removed.": "已移除通行金鑰。", "Passkey added.": "已新增通行金鑰。", "Passkeys": "通行金鑰",
     "Two-step verification": "兩步驟驗證", "Code from your authenticator app": "驗證器 App 上的驗證碼",
+    "Confirm it's you": "確認是你", "Enter your password to continue.": "請輸入密碼以繼續。", "Continue": "繼續",
+    "Wrong password.": "密碼錯誤。", "Too many tries. Try again in a few minutes.": "嘗試次數過多，請過幾分鐘再試。",
     "Lost your phone? Enter one of your recovery codes instead.": "手機遺失了？改輸入一組備用碼。", "Verify": "驗證", "‹ Back": "‹ 返回",
     "QR code for your authenticator app": "給驗證器 App 掃描的 QR 碼",
     "Scan the QR code with an authenticator app (Google Authenticator, 1Password, Authy…).": "用驗證器 App（Google Authenticator、1Password、Authy…）掃描 QR 碼。",

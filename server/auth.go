@@ -161,14 +161,20 @@ func isSecure(r *http.Request) bool {
 	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 }
 
-func (s *Store) startSession(w http.ResponseWriter, r *http.Request, uid string) error {
+// startSession signs a user in. confirmed is set when they typed their password to get
+// here, so the session starts inside the recently-confirmed window (issue #123).
+func (s *Store) startSession(w http.ResponseWriter, r *http.Request, uid string, confirmed bool) error {
 	tok := randomToken(32)
 	now := time.Now().UTC()
 	if _, err := s.db.Exec(`DELETE FROM sessions WHERE expires_at < ?`, now.Format(time.RFC3339)); err != nil {
 		return err
 	}
-	if _, err := s.db.Exec(`INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES(?,?,?,?)`,
-		tokenHash(tok), uid, now.Format(time.RFC3339), now.Add(sessionTTL).Format(time.RFC3339)); err != nil {
+	var conf interface{} // NULL: the password has not been confirmed on this session
+	if confirmed {
+		conf = confirmClock().UTC().Format(time.RFC3339)
+	}
+	if _, err := s.db.Exec(`INSERT INTO sessions(token_hash,user_id,created_at,expires_at,confirmed_at) VALUES(?,?,?,?,?)`,
+		tokenHash(tok), uid, now.Format(time.RFC3339), now.Add(sessionTTL).Format(time.RFC3339), conf); err != nil {
 		return err
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: tok, Path: basePath, MaxAge: int(sessionTTL.Seconds()),
@@ -190,6 +196,87 @@ func (s *Store) sessionUserID(r *http.Request) (string, bool) {
 	err = s.db.QueryRow(`SELECT s.user_id FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash=? AND s.expires_at > ?`,
 		tokenHash(c.Value), time.Now().UTC().Format(time.RFC3339)).Scan(&uid)
 	return uid, err == nil
+}
+
+/* ---------- recently confirmed: GitHub-style sudo mode (issue #123) ---------- */
+
+// confirmWindow is how long a confirmed password lets a session add a sign-in
+// method or an API key. It is fixed from the confirmation, never extended by use.
+const confirmWindow = 10 * time.Minute
+
+// confirmClock is the clock of the confirmed window; tests move it.
+var confirmClock = time.Now
+
+// reasonConfirmPassword is the machine-readable reason of the 403 that asks for the password.
+const reasonConfirmPassword = "confirm_password"
+
+// requireRecentConfirm lets a request through when its session confirmed the
+// password within confirmWindow; otherwise it answers 403 with reason
+// confirm_password and the caller does nothing. Only a session cookie can pass:
+// an API key never does. Caller holds store.mu.
+func requireRecentConfirm(w http.ResponseWriter, r *http.Request) bool {
+	c, err := r.Cookie(sessionCookie)
+	if err == nil && c.Value != "" && r.Header.Get("Authorization") == "" {
+		var at sql.NullString
+		if store.db.QueryRow(`SELECT confirmed_at FROM sessions WHERE token_hash=?`, tokenHash(c.Value)).Scan(&at) == nil && at.Valid {
+			if t, err := time.Parse(time.RFC3339, at.String); err == nil {
+				if d := confirmClock().Sub(t); d >= 0 && d <= confirmWindow {
+					return true
+				}
+			}
+		}
+	}
+	writeJSON(w, 403, map[string]string{"error": "confirm your password to continue", "reason": reasonConfirmPassword})
+	return false
+}
+
+// markConfirmed starts the confirmed window on the request's own session only.
+func markConfirmed(r *http.Request, uid string) error {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil {
+		return err
+	}
+	_, err = store.db.Exec(`UPDATE sessions SET confirmed_at=? WHERE token_hash=? AND user_id=?`,
+		confirmClock().UTC().Format(time.RFC3339), tokenHash(c.Value), uid)
+	return err
+}
+
+// POST /api/me/confirm {password}: the right password opens the confirmed window on
+// this session (200); a wrong one answers 403 and counts as a failed sign-in.
+func handleConfirm(w http.ResponseWriter, r *http.Request, u *User) {
+	if r.Method != http.MethodPost {
+		writeErr(w, 405, "POST only")
+		return
+	}
+	var body struct{ Password string }
+	if !decode(w, r, &body) {
+		return
+	}
+	if body.Password == "" {
+		writeErr(w, 400, "enter your password")
+		return
+	}
+	key := clientKey(r)
+	if signinFailures.blocked(key) {
+		writeErr(w, 429, "too many failed sign-ins; try again in a few minutes")
+		return
+	}
+	var hash string
+	if err := store.db.QueryRow(`SELECT password_hash FROM users WHERE id=?`, u.ID).Scan(&hash); err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	if hash == "" || !verifyPassword(hash, body.Password) {
+		signinFailures.add(key)
+		writeErr(w, 403, "wrong password")
+		return
+	}
+	signinFailures.reset(key)
+	if err := markConfirmed(r, u.ID); err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
 // sameOrigin rejects cross-site writes made with the session cookie: a browser
@@ -437,7 +524,7 @@ func handleSetup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	if err := store.startSession(w, r, uid); err != nil {
+	if err := store.startSession(w, r, uid, true); err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}
@@ -488,12 +575,13 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]interface{}{"totpRequired": true, "ticket": newTicket(uid)})
 		return
 	}
-	finishSignIn(w, r, uid)
+	finishSignIn(w, r, uid, true)
 }
 
-// finishSignIn starts the session once every required factor has passed.
-func finishSignIn(w http.ResponseWriter, r *http.Request, uid string) {
-	if err := store.startSession(w, r, uid); err != nil {
+// finishSignIn starts the session once every required factor has passed;
+// withPassword when one of them was the password.
+func finishSignIn(w http.ResponseWriter, r *http.Request, uid string, withPassword bool) {
+	if err := store.startSession(w, r, uid, withPassword); err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}
@@ -586,6 +674,12 @@ func handleChangePassword(w http.ResponseWriter, r *http.Request, u *User) {
 	if _, err := store.db.Exec(`DELETE FROM sessions WHERE user_id=? AND token_hash<>?`, u.ID, keep); err != nil {
 		writeErr(w, 500, err.Error())
 		return
+	}
+	if cur != nil { // the current password was just typed on this session
+		if err := markConfirmed(r, u.ID); err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
 	}
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }

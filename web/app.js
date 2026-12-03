@@ -179,7 +179,7 @@ function msg(t, kind) {
   el.classList.add("show");
   toastTimer = setTimeout(() => el.classList.remove("show"), kind === "error" ? 7000 : 3000);
 }
-const errMsg = (e) => msg(__("Error: {message}", { message: e.message }), "error");
+const errMsg = (e) => { if (!(e && e.cancelled)) msg(__("Error: {message}", { message: e.message }), "error"); };
 $("#toast").addEventListener("click", () => msg(""));
 // "/api/x" → "api/x": relative to the page, so the app also works under a
 // path prefix such as https://example.org/kisiauthong/ (KISIAUTHONG_BASE_PATH)
@@ -187,7 +187,8 @@ const rel = (path) => (path.startsWith("/") ? path.slice(1) : path);
 // the page's own requests under way, each with when it began (a monotonic clock): a live refresh waits
 // for them (issue #130)
 const own = new Set();
-async function api(path, opts) {
+// retried: the request is being sent again after the password was confirmed (askPassword)
+async function api(path, opts, retried) {
   const req = { at: performance.now() };
   own.add(req);
   let r, d;
@@ -198,8 +199,51 @@ async function api(path, opts) {
   // the session ended (signed out elsewhere, expired): back to the sign-in screen, once (load() asks for the
   // books and the settings at once, and both are refused)
   if (r.status === 401 && !path.startsWith("/api/auth/")) { if (state.me) showAuth("login"); throw new Error(__("Please sign in again.")); }
+  if (r.status === 403 && d.reason === "confirm_password" && !retried) {
+    if (await askPassword()) return api(path, opts, true);
+    throw Object.assign(new Error("cancelled"), { cancelled: true }); // errMsg shows nothing
+  }
   if (!r.ok) throw new Error(d.error || r.statusText);
   return d;
+}
+// Turning on two-step verification, adding a passkey and creating an API key need the password confirmed on
+// this session in the last 10 minutes (issue #123). When the server asks for it, a small dialog does, and api()
+// then sends the same request again by itself. Resolves true once the password is confirmed, false on Cancel.
+let confirming = null;
+function askPassword() {
+  if (confirming) return confirming;
+  confirming = new Promise((resolve) => {
+    const user = (state.me && state.me.username) || "";
+    openSubDialog(__("Confirm it's you"), `<form id="confirmForm">
+      <p class="muted">${esc(__("Enter your password to continue."))}</p>
+      <input type="text" name="username" autocomplete="username" value="${esc(user)}" hidden>
+      ${field("Password", `<input name="password" type="password" autocomplete="current-password" required aria-describedby="confirmErr">`)}
+      <p class="autherr" id="confirmErr" role="alert" hidden></p>
+      <div class="formactions"><button type="button" class="smallbtn" id="confirmCancel">${esc(__("Cancel"))}</button></div>
+      <button class="primarybtn big" type="submit">${esc(__("Continue"))}</button>
+    </form>`);
+    const dlg = $("#subDialog"), form = $("#confirmForm"), pw = form.elements.password, err = $("#confirmErr");
+    let ok = false;
+    dlg.addEventListener("close", () => resolve(ok), { once: true });
+    $("#confirmCancel").addEventListener("click", () => dlg.close());
+    pw.focus();
+    onSubmit(form, async () => {
+      err.hidden = true;
+      pw.removeAttribute("aria-invalid");
+      let r = null, d = {};
+      try {
+        r = await fetch(rel("/api/me/confirm"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pw.value }) });
+        d = await r.json().catch(() => ({}));
+      } catch (x) { d = { error: x.message }; }
+      if (r && r.ok) { ok = true; dlg.close(); return; }
+      if (r && r.status === 401) { dlg.close(); if (state.me) showAuth("login"); return; }
+      err.textContent = r && r.status === 403 ? __("Wrong password.") : r && r.status === 429 ? __("Too many tries. Try again in a few minutes.") : d.error || (r && r.statusText) || "";
+      err.hidden = false;
+      pw.setAttribute("aria-invalid", "true");
+      pw.select();
+    });
+  }).finally(() => { confirming = null; });
+  return confirming;
 }
 const post = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
 const put = (path, body) => api(path, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });

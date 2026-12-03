@@ -293,6 +293,7 @@ func newMux(webDir string) *http.ServeMux {
 	})
 	mux.HandleFunc("/api/me", sessionOnly(handleMe))
 	mux.HandleFunc("/api/me/password", sessionOnly(handleChangePassword))
+	mux.HandleFunc("/api/me/confirm", sessionOnly(handleConfirm))
 
 	// the books: every handler sees only the caller's own data
 	mux.HandleFunc("/api/settings", apiRW(ScopeSettings, handleSettings))

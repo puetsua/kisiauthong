@@ -82,3 +82,30 @@ shape and skips migrations.
   needs HTTPS for that (cookies and passkeys).
 - Until the first user is set up, whoever opens the app first claims it;
   the server still listens on 127.0.0.1 by default.
+
+## Amendment (2026-12-03): confirm the password before adding a way in
+
+Turning on two-step verification, adding a passkey and creating an API key
+give lasting access to the account, so a signed-in session alone is not
+enough for them (issue #123), in the way of GitHub's sudo mode.
+
+- Each session row has `confirmed_at` (migration 22, nullable; sessions
+  from before it have NULL and ask once). Signing in with the password
+  (with or without a TOTP code), first-run setup and changing the password
+  set it on that session. Signing in with a passkey does not: no password
+  was typed.
+- `POST /api/me/confirm {password}` sets it on the current session only;
+  a wrong password answers 403 and counts toward the sign-in throttling.
+- `POST /api/me/totp/setup`, `POST /api/me/passkeys` (begin) and
+  `POST /api/me/keys` (create) answer 403 `{"reason":"confirm_password"}`
+  and do nothing unless the password was confirmed on that session in the
+  last 10 minutes, fixed from the confirmation and not extended by use. The
+  second steps (`totp/enable`, `passkeys/finish`) only finish what a
+  guarded first step began. Other sessions, other devices and API keys
+  never inherit the window; signing out deletes it with the session.
+- The web app asks in place (Confirm it's you) and sends the refused
+  request again once the password is confirmed. There is no countdown.
+- Removing a passkey, revoking a key or a session make the account safer
+  and stay unguarded; turning TOTP off already needs a code.
+- Every account has a password (setup and Add user require one), so the
+  password works for everyone; there are no passkey-only accounts.

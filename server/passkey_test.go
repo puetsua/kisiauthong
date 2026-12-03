@@ -144,6 +144,17 @@ func TestPasskeys(t *testing.T) {
 	if d.do("GET", "/api/me", nil, &me); me.Username != "alice" {
 		t.Fatalf("signed in as %+v", me)
 	}
+	// a passkey sign-in types no password: adding a sign-in method or a key asks for it first (#123)
+	var r refusal
+	if code := d.do("POST", "/api/me/passkeys", nil, &r); code != 403 || r.Reason != reasonConfirmPassword {
+		t.Fatalf("passkey session began adding a passkey without the password: %d %+v", code, r)
+	}
+	if code := confirm(d, "correct horse"); code != 200 {
+		t.Fatalf("confirm: %d", code)
+	}
+	if code := d.do("POST", "/api/me/passkeys", nil, nil); code != 200 {
+		t.Fatalf("after confirming: %d", code)
+	}
 	if c.do("GET", "/api/me/passkeys", nil, &list); list[0].LastUsedAt == "" {
 		t.Fatalf("last use not recorded: %+v", list)
 	}

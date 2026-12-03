@@ -206,8 +206,9 @@ func (e *probeEnv) session(t *testing.T, uid string) string {
 	t.Helper()
 	tok := randomToken(32)
 	now := time.Now().UTC()
-	if _, err := store.db.Exec(`INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES(?,?,?,?)`,
-		tokenHash(tok), uid, now.Format(time.RFC3339), now.Add(time.Hour).Format(time.RFC3339)); err != nil {
+	// confirmed now, so the probes reach past requireRecentConfirm (its 403 is tested in reauth_test.go)
+	if _, err := store.db.Exec(`INSERT INTO sessions(token_hash,user_id,created_at,expires_at,confirmed_at) VALUES(?,?,?,?,?)`,
+		tokenHash(tok), uid, now.Format(time.RFC3339), now.Add(time.Hour).Format(time.RFC3339), now.Format(time.RFC3339)); err != nil {
 		t.Fatal(err)
 	}
 	return tok

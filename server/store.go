@@ -104,7 +104,8 @@ CREATE TABLE IF NOT EXISTS users (
   created_at TEXT NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS users_username ON users(username COLLATE NOCASE) WHERE username <> '';
 CREATE TABLE IF NOT EXISTS sessions (
-  token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL);
+  token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
+  confirmed_at TEXT);
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
 `
 
@@ -184,6 +185,7 @@ var migrations = []func(tx *sql.Tx) error{
 	migrateBudgetCountTransfers,      // 19
 	migrateBudgetAmounts,             // 20
 	migrateDropTagGroup,              // 21
+	migrateSessionConfirmedAt,        // 22
 }
 
 func (s *Store) migrate() error {
@@ -496,6 +498,17 @@ func migrateDropTagGroup(tx *sql.Tx) error {
 		return err
 	}
 	_, err = tx.Exec(`ALTER TABLE tags DROP COLUMN tag_group`)
+	return err
+}
+
+// Migration 22 (issue #123): a session remembers when its password was last confirmed. The column
+// is NULL on every session that existed before, so those sessions ask for the password once.
+func migrateSessionConfirmedAt(tx *sql.Tx) error {
+	has, err := hasColumn(tx, "sessions", "confirmed_at")
+	if err != nil || has {
+		return err
+	}
+	_, err = tx.Exec(`ALTER TABLE sessions ADD COLUMN confirmed_at TEXT`)
 	return err
 }
 
