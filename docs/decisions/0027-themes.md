@@ -50,10 +50,12 @@ two colours.
 
 ## Custom themes and the editor
 
-- **A custom theme is a copy.** Settings → Appearance → *Duplicate as a custom
-  theme* copies the selected theme (built-in or custom) into the editor, a
-  Settings sub-page (`#theme?id=thm-…`). It is not kept until saved; a saved
-  new theme becomes the selected one. A device keeps at most 20.
+- **A custom theme is a copy.** Settings → Appearance → the + card at the end
+  of the theme cards (*Duplicate as a custom theme*) copies the selected theme
+  (built-in or custom) into the editor, a Settings sub-page
+  (`#theme?id=thm-…`); a custom card's edit button opens that theme there
+  (issue #118). It is not kept until saved; a saved new theme becomes the
+  selected one. A device keeps at most 20.
 - **Main colours only.** The editor offers 14 main colours in groups
   (amounts, page, accent, sidebar, status). Every other colour (hover and soft
   fills, input borders, text on the accent, the sidebar's current page, status
