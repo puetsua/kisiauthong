@@ -48,7 +48,7 @@ sandbox.window = sandbox;
 vm.createContext(sandbox);
 vm.runInContext(read("i18n.js"), sandbox, { filename: "i18n.js" });
 vm.runInContext(read("theme.js"), sandbox, { filename: "theme.js" });
-vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, pickEditColours, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML, dashGrid, screenDashboard, screenCashFlow, cashFlowBody, errMsg };", sandbox, { filename: "app.js" });
+vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, pickEditColours, copyOtherSet, applyThemeJSON, saveThemeDraft, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML, dashGrid, screenDashboard, screenCashFlow, cashFlowBody, errMsg };", sandbox, { filename: "app.js" });
 const t = sandbox.__t;
 
 // made-up data: today is 2026-11-18; one own account with a reserve, two scheduled rows out and one in
@@ -1029,40 +1029,56 @@ test("theme editor (#85, #119): a Settings sub-page with the name, Edit colours,
   assert.match(html, /id="themeCopy">Copy JSON<.*id="themePaste">Apply pasted JSON</s);
   assert.match(html, /id="themeDel">Delete theme<.*id="themeCancel">Cancel<.*id="themeSave">Save theme</s);
   const colours = $el("#themeColours").innerHTML;
-  // the Colours panel starts with Edit colours: Light / Dark; a light-only theme is on Light
+  // the Colours panel starts with Edit colours: Light / Dark and nothing else in that row; it opens on Light
   assert.match(colours, /^<div class="tedmode"><span id="themeEditL">Edit colours<\/span><div class="seg" id="themeEditMode" role="group" aria-labelledby="themeEditL"><button type="button" data-edit-colours="light" class="on" aria-pressed="true">Light<\/button><button type="button" data-edit-colours="dark" class="" aria-pressed="false">Dark<\/button><\/div><\/div><div class="tgroup">/);
+  // Copy from dark (#173) is the last thing in the panel, after the last colour group
+  assert.match(colours, /<\/div><\/div><div class="tedcopy"><button type="button" class="smallbtn" id="themeCopySet" aria-label="Copy from dark into the light colours">Copy from dark<\/button><\/div>$/);
+  assert.strictEqual(colours.indexOf("themeCopySet"), colours.lastIndexOf("themeCopySet"), "one copy button");
+  assert.ok(colours.indexOf("themeCopySet") > colours.lastIndexOf('class="tgroup"'), "below the last colour group");
   assert.deepStrictEqual([...colours.matchAll(/data-swatch="([a-z0-9-]+)"/g)].map((m) => m[1]), THEME_MAIN, "only the main colours, in groups");
   assert.match(colours, /<h3>Amounts<\/h3><div class="tswatches"><button type="button" class="tswatch" data-swatch="amt-in" aria-pressed="false">.*data-swatch="amt-out" aria-pressed="true">/s);
   assert.match(colours, /<div id="themePicker"><\/div><\/div><div class="tgroup"><h3>Page/, "the picker opens under the chosen colour's group");
   assert.match($el("#themePicker").innerHTML, /role="slider" tabindex="0" aria-label="Saturation and brightness".*id="tpHue".*id="tpHex" value="#334455"/s);
   assert.match($el("#tpRatio").textContent, /^Contrast with cards: 1\.0:1$/, "a plain figure, no verdict");
   assert.match($el("#themePreview").innerHTML, /<div class="themepv" data-theme="cool" data-mode="light" style="--bg:#334455;/);
-  // Edit colours (#119): the first Dark starts the dark colours as the light ones; the preview turns dark
+  // every custom theme has both sets (#173): one kept light only gets dark = a copy of light on opening,
+  // and that is not a change; the JSON shows both
   const d = t.state.themeDraft, pressed = () => [...$el("#themeColours").innerHTML.matchAll(/data-edit-colours="(\w+)" class="(on|)" aria-pressed="(\w+)"/g)].filter((m) => m[3] === "true").map((m) => m[1]);
-  elements.delete("#dialogTitle");
-  t.pickEditColours(d, "dark");
-  assert.deepStrictEqual([d.split, d.editing, d.dark], [true, "dark", d.light]);
+  assert.deepStrictEqual([d.split, d.editing, d.dark], [true, "light", d.light]);
   assert.notStrictEqual(d.dark, d.light, "a copy, not the same set");
+  assert.strictEqual(t.draftDirty(d), false, "opening adds the dark set without counting as a change");
+  assert.match($el("#themeJSON").value, /"split": ?true/);
+  assert.strictEqual(JSON.parse($el("#themeJSON").value).dark.bg, "#334455");
+  // Light and Dark only switch the set being edited: the preview follows, the JSON and the dirty state do not
+  elements.delete("#dialogTitle");
+  const json = $el("#themeJSON").value;
+  t.pickEditColours(d, "dark");
   assert.deepStrictEqual(pressed(), ["dark"]);
   assert.match($el("#themePreview").innerHTML, /data-mode="dark"/);
-  assert.match($el("#themeJSON").value, /"split": ?true/);
-  // Light and Dark only switch the set being edited: the dark colours stay, nothing asks
+  assert.match($el("#themeColours").innerHTML, /id="themeCopySet" aria-label="Copy from light into the dark colours">Copy from light<\/button>/);
+  assert.strictEqual(t.draftDirty(d), false, "switching to Dark is not a change");
   d.dark.bg = "#000000";
   t.pickEditColours(d, "light");
-  assert.deepStrictEqual([d.split, d.editing, d.dark.bg, d.light.bg], [true, "light", "#000000", "#334455"]);
+  assert.deepStrictEqual([d.editing, d.dark.bg, d.light.bg], ["light", "#000000", "#334455"]);
   assert.deepStrictEqual(pressed(), ["light"]);
   assert.match($el("#themePreview").innerHTML, /data-mode="light"/);
   t.pickEditColours(d, "dark");
   assert.deepStrictEqual([d.editing, d.dark.bg], ["dark", "#000000"], "the dark set is kept, not copied again");
   assert.ok(!elements.has("#dialogTitle"), "no dialog");
-  // the saved theme has no dark set: opened again (the draft dropped) it is still light only, on Light
+  d.dark.bg = "#334455";
+  t.pickEditColours(d, "light");
+  assert.strictEqual($el("#themeJSON").value, json, "the JSON never moved");
+  assert.strictEqual(t.draftDirty(d), false, "back and forth is still no change");
+  // opened again (the draft dropped) it is on Light, with both sets
   t.state.themeDraft = null; t.screenThemeEditor(v);
-  assert.deepStrictEqual([t.state.themeDraft.split, t.state.themeDraft.dark], [false, null]);
+  assert.deepStrictEqual([t.state.themeDraft.split, t.state.themeDraft.dark.bg], [true, "#334455"]);
   assert.deepStrictEqual(pressed(), ["light"]);
   // zh-TW labels
   t.setLang("zh-TW");
   t.screenThemeEditor(v);
-  assert.match($el("#themeColours").innerHTML, /編輯顏色<\/span>.*>淺色<\/button>.*>深色<\/button><\/div>/s);
+  assert.match($el("#themeColours").innerHTML, /編輯顏色<\/span>.*>淺色<\/button>.*>深色<\/button><\/div><\/div><div class="tgroup">.*<div class="tedcopy"><button type="button" class="smallbtn" id="themeCopySet" aria-label="從深色複製到淺色">從深色複製<\/button><\/div>$/s);
+  t.pickEditColours(t.state.themeDraft, "dark");
+  assert.match($el("#themeColours").innerHTML, /aria-label="從淺色複製到深色">從淺色複製<\/button>/);
   t.setLang("en");
   // a theme that is gone sends the editor back to Settings
   location.hash = "#theme?id=thm-gone00";
@@ -1894,10 +1910,86 @@ later.push(["theme editor (#85): deleting a theme that is not the selected one k
     assert.strictEqual(t.draftDirty(d), false, "an untouched copy can be left without asking");
     d.name = "Mine";
     assert.strictEqual(t.draftDirty(d), true, "a renamed one asks first");
-    d.name = "Sand (copy)"; d.split = true; d.dark = Object.assign({}, d.light);
-    assert.strictEqual(t.draftDirty(d), true, "so does turning the split on");
+    d.name = "Sand (copy)";
+    assert.deepStrictEqual([d.split, d.dark], [true, d.light], "a copy of a light-only theme has dark = a copy of light (#173)");
+    d.dark = Object.assign({}, d.light, { bg: "#010203" });
+    assert.strictEqual(t.draftDirty(d), true, "so does a changed dark colour");
   } finally {
     sandbox.askConfirm = realAsk; sandbox.msg = realMsg;
+    sandbox.localStorage = { getItem: () => null, setItem: () => {} };
+    t.state.themeDraft = null; location.hash = "";
+  }
+}]);
+later.push(["theme editor (#173): both sets always; Copy from dark / light asks, then copies; old JSON and copies of built-ins get both sets", async () => {
+  const realAsk = sandbox.askConfirm, realMsg = sandbox.msg, realTokens = sandbox.builtinTokens;
+  const store = { "kisiauthong.themes": JSON.stringify([fakeTheme("thm-cccccc", "Sand", "2026-11-24T01:00:00.000Z")]), "kisiauthong.theme": JSON.stringify({ theme: "warm", mode: "light" }) };
+  sandbox.localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, val) => { store[k] = String(val); }, removeItem: (k) => { delete store[k]; } };
+  const asked = [], toasts = [];
+  let answer = false;
+  sandbox.askConfirm = async (text, ok) => { asked.push([text, ok]); return answer; };
+  sandbox.msg = (text) => { toasts.push(text); };
+  // the built-in colours (no stylesheet here): made-up, white in light and black in dark
+  sandbox.builtinTokens = (theme, mode) => Object.assign({}, fakeTheme("x", "x", "").light, { bg: `#${mode === "dark" ? "000000" : "ffffff"}` });
+  try {
+    location.hash = "#theme?id=thm-cccccc";
+    t.state.themeDraft = null;
+    const v = view();
+    t.screenThemeEditor(v);
+    const d = t.state.themeDraft;
+    // both sets the same: nothing to lose, so no question; nothing changes
+    await t.copyOtherSet(d);
+    assert.deepStrictEqual(asked, []);
+    assert.strictEqual(t.draftDirty(d), false);
+    // a changed dark set: Copy from dark on Light asks first; Cancel keeps the light colours
+    d.dark = Object.assign({}, d.light, { bg: "#101820", "amt-out": "#ff8899" });
+    await t.copyOtherSet(d);
+    assert.deepStrictEqual(asked, [["Replace the light colours with a copy of the dark ones?", "Replace"]]);
+    assert.strictEqual(d.light.bg, "#334455", "cancelled: nothing copied");
+    // Replace: light becomes a copy of dark; the preview and JSON follow; the theme is changed
+    answer = true;
+    await t.copyOtherSet(d);
+    assert.deepStrictEqual([d.light.bg, d.light["amt-out"], d.editing], ["#101820", "#ff8899", "light"]);
+    assert.notStrictEqual(d.light, d.dark, "a copy, not the same set");
+    assert.match($el("#themePreview").innerHTML, /data-mode="light" style="--bg:#101820;/);
+    assert.strictEqual(JSON.parse($el("#themeJSON").value).light.bg, "#101820");
+    assert.strictEqual(t.draftDirty(d), true);
+    assert.deepStrictEqual(toasts.slice(-1), ["Copied the dark colours into light."]);
+    // on Dark it copies the light set the other way
+    t.pickEditColours(d, "dark");
+    d.light.bg = "#fafafa";
+    await t.copyOtherSet(d);
+    assert.deepStrictEqual(asked.slice(-1), [["Replace the dark colours with a copy of the light ones?", "Replace"]]);
+    assert.deepStrictEqual([d.dark.bg, d.light.bg], ["#fafafa", "#fafafa"]);
+    assert.match($el("#themePreview").innerHTML, /data-mode="dark" style="--bg:#fafafa;/);
+    assert.deepStrictEqual(toasts.slice(-1), ["Copied the light colours into dark."]);
+    // switched to Light while the question was open: nothing is copied
+    d.light.bg = "#121212";
+    let release;
+    sandbox.askConfirm = () => new Promise((r) => { release = r; });
+    const run = t.copyOtherSet(d);
+    t.pickEditColours(d, "light");
+    release(true); await run;
+    assert.deepStrictEqual([d.light.bg, d.dark.bg], ["#121212", "#fafafa"]);
+    // old JSON, split: false (or no dark): applied with dark = a copy of light, the set being edited stays
+    t.pickEditColours(d, "dark");
+    $el("#themeJSON").value = JSON.stringify({ format: "kisiauthong-theme", version: 1, name: "Old", basedOn: "cool", split: false, light: { bg: "#223344" } });
+    t.applyThemeJSON(d);
+    const d2 = t.state.themeDraft;
+    assert.strictEqual(d2, d);
+    assert.deepStrictEqual([d.split, d.light.bg, d.dark.bg, d.editing, d.name], [true, "#223344", "#223344", "dark", "Old"]);
+    assert.notStrictEqual(d.light, d.dark);
+    // saved: kept with both sets, split on (theme JSON version 1, as the server expects)
+    t.saveThemeDraft(d);
+    const kept = JSON.parse(store["kisiauthong.themes"])[0];
+    assert.deepStrictEqual([kept.name, kept.split, kept.light.bg, kept.dark.bg], ["Old", true, "#223344", "#223344"]);
+    assert.strictEqual(t.draftDirty(d), false);
+    // a copy of a built-in theme gets its light and its dark colours
+    store["kisiauthong.theme"] = JSON.stringify({ theme: "warm", mode: "light" });
+    t.duplicateTheme();
+    const c = t.state.themeDraft;
+    assert.deepStrictEqual([c.isNew, c.basedOn, c.split, c.light.bg, c.dark.bg, t.draftDirty(c)], [true, "warm", true, "#ffffff", "#000000", false]);
+  } finally {
+    sandbox.askConfirm = realAsk; sandbox.msg = realMsg; sandbox.builtinTokens = realTokens;
     sandbox.localStorage = { getItem: () => null, setItem: () => {} };
     t.state.themeDraft = null; location.hash = "";
   }
