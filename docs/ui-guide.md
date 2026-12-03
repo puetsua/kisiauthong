@@ -63,8 +63,9 @@ WCAG AA (4.5:1; controls and icons 3:1).
   theme (the Settings theme cards); a custom theme adds its colours as inline
   tokens on top (`setThemeTokens` in `web/theme.js`, the editor's preview).
 - The theme editor (`#theme?id=…`, a Settings sub-page): the form on the
-  left (name, the light/dark split, grouped main colours with the picker under
-  the chosen one's group, the theme JSON, then Delete · Cancel · Save) and the
+  left (the name; the colours, headed by *Edit colours* — Light · Dark, a
+  `.seg` that picks the set edited — then the main colours in groups with the picker under
+  the chosen one's group; the theme JSON; then Delete · Cancel · Save) and the
   live preview on the right, sticky; on phones the preview is pinned under the
   top bar. A live refresh does not redraw it.
 
@@ -502,7 +503,7 @@ popup only.
 | Icon button | `.iconbtn`, `.morebtn` | ✕, bell, ⋯; always with `aria-label` |
 | Segmented choice | `.seg` with `button.on` | one of a few modes (type, period) |
 | Theme cards | `.themecards` of `button.themecard` with `aria-pressed`, a `.themeprev` drawn in its own `data-theme` (custom themes: inline tokens too) | Settings → Appearance: one card per theme, built-in then *My themes*, the chosen one ringed |
-| Checkbox row | `label.checkrow` with an `input[type=checkbox]` and its text | an on/off choice inside a settings row or panel (theme sync, the editor's light/dark split) |
+| Checkbox row | `label.checkrow` with an `input[type=checkbox]` and its text | an on/off choice inside a settings row or panel (theme sync) |
 | Sync state | `p.syncstate` (`.busy`, `.ok`, `.err`, `.off`: a ring) with a `.dot` and the text in a `span`; Retry as a `.smallbtn` after it | where synced data stands: on this device only, syncing, synced at a time, failed with Retry; Settings → Sync's live updates (on, connecting, offline) |
 | Info button | `button.infobtn` (an (i) icon, 40px, `aria-haspopup="dialog"`, `aria-label` "About “{label}”") after a `label.checkrow`, both in a `div.checkline`; or after a settings row label (`label.sl`), both in a `div.slline`, the control (a select) in the row's `.sc` | opens a short explanation of a choice in the dialog (`dialog.helpdlg`, a `.helplist` and Close; Close gives the focus back to the (i)); beside the label, never in it, so it toggles or opens nothing. For a rule a label cannot carry, in place of a permanent hint under the control, not for hints the layout already gives (Settings → Sync's theme choices, Settings → Appearance → Spending and income) |
 | Colour swatch | `.tswatches` of `button.tswatch` (`aria-pressed`) with the colour, its name and hex | the theme editor's main colours; the chosen one opens the picker under its group |

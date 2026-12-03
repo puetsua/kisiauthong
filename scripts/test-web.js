@@ -48,7 +48,7 @@ sandbox.window = sandbox;
 vm.createContext(sandbox);
 vm.runInContext(read("i18n.js"), sandbox, { filename: "i18n.js" });
 vm.runInContext(read("theme.js"), sandbox, { filename: "theme.js" });
-vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML, dashGrid, screenDashboard, screenCashFlow, cashFlowBody };", sandbox, { filename: "app.js" });
+vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, pickEditColours, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML, dashGrid, screenDashboard, screenCashFlow, cashFlowBody };", sandbox, { filename: "app.js" });
 const t = sandbox.__t;
 
 // made-up data: today is 2026-11-18; one own account with a reserve, two scheduled rows out and one in
@@ -965,7 +965,7 @@ test("Settings → Sync (#104): each (i) opens what its choice does, per ADR 002
   t.setLang("en");
 });
 
-test("theme editor (#85): a Settings sub-page with the name, the split, grouped main colours, a picker, the JSON and a preview", () => {
+test("theme editor (#85, #119): a Settings sub-page with the name, Edit colours, grouped main colours, a picker, the JSON and a preview", () => {
   const store = { "kisiauthong.themes": JSON.stringify([fakeTheme("thm-cccccc", "Sand", "2026-11-24T01:00:00.000Z")]) };
   sandbox.localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, val) => { store[k] = String(val); }, removeItem: (k) => { delete store[k]; } };
   location.hash = "#theme?id=thm-cccccc";
@@ -975,24 +975,48 @@ test("theme editor (#85): a Settings sub-page with the name, the split, grouped 
   t.screenThemeEditor(v);
   const html = v.innerHTML;
   assert.match(html, /<a class="smallbtn" href="#settings" id="themeBack">‹ Settings<\/a>/);
-  assert.match(html, /<input id="themeName" maxlength="60" value="Sand">/);
-  assert.match(html, /<p class="shint">Based on Cool<\/p>/);
-  assert.match(html, /<input type="checkbox" id="themeSplit" > Separate colours for light and dark/, "light only by default");
-  assert.doesNotMatch(html, /data-editing=/, "no light/dark tabs while the split is off");
+  // the first panel holds only the name (#119): no Based on hint, no split checkbox
+  assert.match(html, /<section class="panel">\s*<label class="tfield"><span>Name<\/span><input id="themeName" maxlength="60" value="Sand"><\/label>\s*<\/section>/);
+  assert.doesNotMatch(html, /Based on|type="checkbox"/);
   assert.match(html, /<textarea id="themeJSON"/);
   assert.match(html, /id="themeCopy">Copy JSON<.*id="themePaste">Apply pasted JSON</s);
   assert.match(html, /id="themeDel">Delete theme<.*id="themeCancel">Cancel<.*id="themeSave">Save theme</s);
   const colours = $el("#themeColours").innerHTML;
+  // the Colours panel starts with Edit colours: Light / Dark; a light-only theme is on Light
+  assert.match(colours, /^<div class="tedmode"><span id="themeEditL">Edit colours<\/span><div class="seg" id="themeEditMode" role="group" aria-labelledby="themeEditL"><button type="button" data-edit-colours="light" class="on" aria-pressed="true">Light<\/button><button type="button" data-edit-colours="dark" class="" aria-pressed="false">Dark<\/button><\/div><\/div><div class="tgroup">/);
   assert.deepStrictEqual([...colours.matchAll(/data-swatch="([a-z0-9-]+)"/g)].map((m) => m[1]), THEME_MAIN, "only the main colours, in groups");
   assert.match(colours, /<h3>Amounts<\/h3><div class="tswatches"><button type="button" class="tswatch" data-swatch="amt-in" aria-pressed="false">.*data-swatch="amt-out" aria-pressed="true">/s);
   assert.match(colours, /<div id="themePicker"><\/div><\/div><div class="tgroup"><h3>Page/, "the picker opens under the chosen colour's group");
   assert.match($el("#themePicker").innerHTML, /role="slider" tabindex="0" aria-label="Saturation and brightness".*id="tpHue".*id="tpHex" value="#334455"/s);
   assert.match($el("#tpRatio").textContent, /^Contrast with cards: 1\.0:1$/, "a plain figure, no verdict");
   assert.match($el("#themePreview").innerHTML, /<div class="themepv" data-theme="cool" data-mode="light" style="--bg:#334455;/);
-  // with the split on there are tabs for the two modes
-  t.state.themeDraft.split = true; t.state.themeDraft.dark = Object.assign({}, t.state.themeDraft.light); t.state.themeDraft.editing = "dark";
+  // Edit colours (#119): the first Dark starts the dark colours as the light ones; the preview turns dark
+  const d = t.state.themeDraft, pressed = () => [...$el("#themeColours").innerHTML.matchAll(/data-edit-colours="(\w+)" class="(on|)" aria-pressed="(\w+)"/g)].filter((m) => m[3] === "true").map((m) => m[1]);
+  elements.delete("#dialogTitle");
+  t.pickEditColours(d, "dark");
+  assert.deepStrictEqual([d.split, d.editing, d.dark], [true, "dark", d.light]);
+  assert.notStrictEqual(d.dark, d.light, "a copy, not the same set");
+  assert.deepStrictEqual(pressed(), ["dark"]);
+  assert.match($el("#themePreview").innerHTML, /data-mode="dark"/);
+  assert.match($el("#themeJSON").value, /"split": ?true/);
+  // Light and Dark only switch the set being edited: the dark colours stay, nothing asks
+  d.dark.bg = "#000000";
+  t.pickEditColours(d, "light");
+  assert.deepStrictEqual([d.split, d.editing, d.dark.bg, d.light.bg], [true, "light", "#000000", "#334455"]);
+  assert.deepStrictEqual(pressed(), ["light"]);
+  assert.match($el("#themePreview").innerHTML, /data-mode="light"/);
+  t.pickEditColours(d, "dark");
+  assert.deepStrictEqual([d.editing, d.dark.bg], ["dark", "#000000"], "the dark set is kept, not copied again");
+  assert.ok(!elements.has("#dialogTitle"), "no dialog");
+  // the saved theme has no dark set: opened again (the draft dropped) it is still light only, on Light
+  t.state.themeDraft = null; t.screenThemeEditor(v);
+  assert.deepStrictEqual([t.state.themeDraft.split, t.state.themeDraft.dark], [false, null]);
+  assert.deepStrictEqual(pressed(), ["light"]);
+  // zh-TW labels
+  t.setLang("zh-TW");
   t.screenThemeEditor(v);
-  assert.match(v.innerHTML, /id="themeSplit" checked>.*data-editing="light" class="" aria-pressed="false">Edit light<.*data-editing="dark" class="on" aria-pressed="true">Edit dark</s);
+  assert.match($el("#themeColours").innerHTML, /編輯顏色<\/span>.*>淺色<\/button>.*>深色<\/button><\/div>/s);
+  t.setLang("en");
   // a theme that is gone sends the editor back to Settings
   location.hash = "#theme?id=thm-gone00";
   t.state.themeDraft = null;
