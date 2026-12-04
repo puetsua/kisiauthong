@@ -47,7 +47,7 @@ WCAG AA (4.5:1; controls and icons 3:1).
 | `--pos`/`--posbg`, `--amber`/`--amberbg`, `--red`/`--redbg` | good, warning, bad/over |
 | `--amberline`, `--amberink`, `--plannedbg` | border and text of an amber note; the planned row's fill |
 | `--sched`, `--schedbg`, `--schedink`, `--schedline` | scheduled (dated after today, ADR 0014): bar segment and dot, section/note fill, text on that fill, its border |
-| `--ico-out`/`-bg`, `--ico-move`/`-bg`, `--ico-rsv`/`-bg` | the row icon of spending, a transfer, a reserve allocation (income uses `--pos`) |
+| `--ico-out`/`-bg`, `--ico-move`/`-bg`, `--ico-rsv`/`-bg` | the row icon of spending, a transfer, a reserve allocation (purple, apart from the red of spending; income uses `--pos`) |
 | `--nightlybg`, `--nightlyline`, `--nightlyink`, `--nightlysideink` | the teal `nightly` chip beside the version (ADR 0018); solid `--nightlyline` with `--nightlysideink` text on the sidebar |
 | `--peekbg` | a hidden amount being peeked at |
 | `--scrim`, `--shadow-rgb` | backdrops behind dialogs and sheets; shadows as `rgba(var(--shadow-rgb),alpha)` |
