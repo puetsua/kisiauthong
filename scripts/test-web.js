@@ -122,6 +122,20 @@ test("scheduled row: the post-date chip has its own line, outside the ellipsized
   assert.doesNotMatch(strip(t.feedRow(txns[3])), /withpost|fpost/);
 });
 
+test("a long title with a note never widens a phone page (#193)", () => {
+  const html = strip(t.feedRow({ ...txns[3], note: "A very long title ".repeat(8), memo: "fake note" }));
+  // the title is cut short in its own span; the note icon (with its hidden "Has a note") comes after it, in sight
+  assert.match(html, /<span class="ftitle hasmemo"><span class="ftext">(A very long title ){8}<\/span><span class="fmemo" title="Has a note">.*<span class="sr">Has a note<\/span><\/span><\/span>/s);
+  assert.match(strip(t.feedRow(txns[3])), /<span class="ftitle">November salary<\/span>/);
+  // the hidden text is out of flow (position:absolute): its clipped holders must be its containing block,
+  // or it sits past the cut-off end of the title and the page scrolls sideways
+  const css = read("style.css");
+  assert.match(css, /^\.sr\{position:absolute;/m);
+  for (const sel of ["ftitle", "fsub"]) assert.match(css, new RegExp("^\\." + sel + "\\{position:relative;[^}]*overflow:hidden", "m"), sel);
+  assert.match(css, /\.ftitle\.hasmemo \.ftext\{min-width:0;overflow:hidden;text-overflow:ellipsis\}/);
+  assert.match(css, /\.ftitle\.hasmemo \.fmemo\{flex:none\}/);
+});
+
 test("account page: unknown id goes back to Accounts", () => {
   location.hash = "#acct?id=nope";
   t.screenAcct(view());

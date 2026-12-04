@@ -1003,10 +1003,11 @@ function feedRow(t, opts = {}) {
   const amt = opts.acct ? esc((out ? "−" : "+") + fmt(t.amountMinor, t.currency)) : signHTML(signed(t)) + esc(fmt(t.amountMinor, t.currency)), cls = opts.acct ? (out ? "out" : "in") : amountCls(t);
   // the post-date chip gets a line of its own under the row, so a narrow phone never cuts the date short
   const sub = txnSubtitle(t), chip = opts.sched ? `<span class="chip sched">${esc(__("Posts {date}", { date: shortDay(t.date) }))}</span>` : "",
-    when = !opts.sched && opts.withDate ? `<span class="fwhen">${esc(dayLabel(txnDay(t)))}</span>` : "";
+    when = !opts.sched && opts.withDate ? `<span class="fwhen">${esc(dayLabel(txnDay(t)))}</span>` : "",
+    title = esc(t.note || txnTagNames(t)[0] || lbl(TYPE_L, flow(t)));
   return `<li><button type="button" class="feedrow${chip ? " withpost" : ""}" ${opts.edit ? "data-edit-txn" : "data-detail-txn"}="${esc(t.id)}">
       <span class="ficon t-${esc(flow(t))}" aria-hidden="true">${typeIcon(iconKind(t))}</span>
-      <span class="fmain"><span class="ftitle">${esc(t.note || txnTagNames(t)[0] || lbl(TYPE_L, flow(t)))}${t.memo ? `<span class="fmemo" title="${esc(__("Has a note"))}"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 4h14v12l-4 4H5zM15 20v-4h4M8 9h8M8 13h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr">${esc(__("Has a note"))}</span></span>` : ""}</span><span class="fsub">${when}${txnClock(t)}<span class="sr">${esc(lbl(TYPE_L, flow(t)))} · </span>${esc(sub)}</span></span>
+      <span class="fmain"><span class="ftitle${t.memo ? " hasmemo" : ""}">${t.memo ? `<span class="ftext">${title}</span><span class="fmemo" title="${esc(__("Has a note"))}"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 4h14v12l-4 4H5zM15 20v-4h4M8 9h8M8 13h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr">${esc(__("Has a note"))}</span></span>` : title}</span><span class="fsub">${when}${txnClock(t)}<span class="sr">${esc(lbl(TYPE_L, flow(t)))} · </span>${esc(sub)}</span></span>
       <span class="famt ${cls}">${amt}</span>${chip ? `<span class="fpost">${chip}</span>` : ""}</button></li>`;
 }
 /* ---------- transaction periods (the list pages by calendar period, not by entry count) ---------- */
