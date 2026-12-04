@@ -2258,9 +2258,9 @@ async function drawAppServers() {
   }));
 }
 // Settings → About → App: the app's own version, and where it can update itself a way to do so
-// (ADR 0020, 0024). When the app's check at launch found a newer version it says so here, and
-// only here: no pop-up, badge or banner (ADR 0025). Older apps have no appInfo, and in a
-// browser there is no app, so nothing shows.
+// (ADR 0020, 0024). When the app's check at launch found a newer version it says so here (ADR 0025),
+// and asks once whether to update (askToUpdate, issue #178); no badge or banner. Older apps have no
+// appInfo, and in a browser there is no app, so nothing shows.
 async function drawAppAbout() {
   const shell = appShell(), slot = $("#appAbout");
   if (!slot || !shell || typeof shell.appInfo !== "function") return;
@@ -2272,6 +2272,39 @@ async function drawAppAbout() {
   slot.outerHTML = `<div class="srow"><span class="sl">${esc(__("App"))}</span><div class="sc"><div class="verline"><span class="vertext">${esc(info.version)}</span>${avail}${btn}</div></div></div>`;
   if ($("#appUpdates")) $("#appUpdates").addEventListener("click", () => shell.updates(LANG).catch((e) => msg(String((e && e.message) || e), "error")));
 }
+// The app's check at launch found a newer version (issue #178, ADR 0025): ask once whether to update,
+// in the dialog, once signed in and no other popup is open. Update opens the app's App updates screen,
+// which shows the download and installs on its own button; ✕ or Esc leave the app as it is. The app
+// hands the version out once per launch, so another server or a reload does not ask again. It fires
+// "kisiauthong-update" when its check is done, for a page that asked before. Older apps have no
+// updatePrompt, and in a browser there is no app.
+const popupOpen = () => $("#dialog").open || $("#subDialog").open || !$("#drawer").hidden;
+let updAsk = null; // what the app answered, until the dialog can open
+async function askToUpdate() {
+  const shell = appShell();
+  if (updAsk || !state.me || !shell || typeof shell.updatePrompt !== "function") return;
+  let p = null;
+  try { p = await shell.updatePrompt(); } catch (e) { /* not a saved server's page */ }
+  if (!p || !p.version || updAsk) return;
+  updAsk = p;
+  showUpdatePrompt();
+}
+function showUpdatePrompt() {
+  if (!updAsk) return;
+  if (!state.me || popupOpen()) { setTimeout(showUpdatePrompt, 2000); return; }
+  const p = updAsk, dlg = $("#dialog");
+  updAsk = null;
+  openDialog(__("Version {version} is available", { version: p.version }), `<form id="dialogForm">
+    <p class="wide muted">${esc(__("This app is version {version}. It checks for updates each time it opens; you can turn this off in App updates.", { version: p.current }))}</p>
+    <button class="primarybtn big" type="submit">${esc(__("Update"))}</button></form>`);
+  dlg.classList.add("updatedlg");
+  dlg.addEventListener("close", () => dlg.classList.remove("updatedlg"), { once: true });
+  onSubmit($("#dialogForm"), () => {
+    dlg.close();
+    return appShell().updates(LANG).catch((x) => msg(String((x && x.message) || x), "error"));
+  });
+}
+window.addEventListener("kisiauthong-update", askToUpdate);
 const setIcon = (k) => `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="${SET_ICON[k]}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 // Settings → Appearance (issue #85, ADR 0027): theme cards, each drawn in its own theme, custom themes,
 // the light/dark mode and theme sync. The choice and the custom themes are kept on this device
@@ -3708,6 +3741,7 @@ async function boot() {
     renderUserBtn();
     await load();
     liveStart();
+    askToUpdate();
   } catch (e) { msg(__("Failed to load: {message}", { message: e.message }), "error"); }
 }
 // Inside the app only (ADR 0019): the foot of every signed-out step names the server this sign-in

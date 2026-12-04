@@ -751,7 +751,7 @@ dialog .iconpick label{margin:0;display:block;cursor:pointer}
 .infobtn:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;color:var(--accent)}
 /* a Settings row label with its (i) after it (issue #117) */
 .slline{display:flex;align-items:center;gap:2px;min-width:0}
-dialog.helpdlg{width:min(560px,calc(100vw - 32px))}
+dialog.helpdlg,dialog.updatedlg{width:min(560px,calc(100vw - 32px))}
 .helplist{margin:4px 0 0;padding-left:1.2em;line-height:1.55}
 .helplist li+li{margin-top:8px}
 .shint.err{color:var(--red)}

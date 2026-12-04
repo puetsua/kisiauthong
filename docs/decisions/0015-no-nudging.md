@@ -39,3 +39,12 @@ app thinks they should look like.
   example by sorting a list; no real case needs more.
 - A future proposal that suggests, highlights or pre-selects on the user's
   behalf needs a new ADR that replaces this one.
+
+## Exception: app updates (issue #178)
+
+When the app's check at launch (ADR 0025) finds a newer version of the app,
+the web UI asks once per launch whether to update. This is an exception to
+the rule against prompts, not a change to it: it concerns the installed app,
+not the user's books, it only appears while the user leaves *Check for
+updates when the app opens* on, and nothing installs without the user's tap.
+It does not open the door to other prompts.

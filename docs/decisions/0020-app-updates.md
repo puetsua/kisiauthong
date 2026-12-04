@@ -3,7 +3,7 @@
 
 Date: 2026-11-19
 Status: accepted (issue #34); desktop updates: ADR 0024; a check when the
-app opens: ADR 0025
+app opens: ADR 0025, which asks once whether to update (issue #178)
 
 ## Context
 
