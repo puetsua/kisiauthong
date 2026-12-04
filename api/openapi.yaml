@@ -105,8 +105,8 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/User" }
-        "400": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
+        "400": { $ref: "#/components/responses/AuthError" }
+        "409": { $ref: "#/components/responses/AuthError" }
         "500": { $ref: "#/components/responses/Error" }
   /api/auth/login:
     post:
@@ -138,9 +138,9 @@ paths:
                 oneOf:
                   - { $ref: "#/components/schemas/User" }
                   - { $ref: "#/components/schemas/TOTPRequired" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
-        "429": { $ref: "#/components/responses/Error" }
+        "400": { $ref: "#/components/responses/AuthError" }
+        "401": { $ref: "#/components/responses/AuthError" }
+        "429": { $ref: "#/components/responses/AuthError" }
         "500": { $ref: "#/components/responses/Error" }
   /api/auth/totp:
     post:
@@ -166,8 +166,8 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/User" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
+        "400": { $ref: "#/components/responses/AuthError" }
+        "401": { $ref: "#/components/responses/AuthError" }
         "500": { $ref: "#/components/responses/Error" }
   /api/auth/passkey:
     post:
@@ -201,9 +201,9 @@ paths:
                 oneOf:
                   - { $ref: "#/components/schemas/WebAuthnCeremony" }
                   - { $ref: "#/components/schemas/User" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
-        "429": { $ref: "#/components/responses/Error" }
+        "400": { $ref: "#/components/responses/AuthError" }
+        "401": { $ref: "#/components/responses/AuthError" }
+        "429": { $ref: "#/components/responses/AuthError" }
         "500": { $ref: "#/components/responses/Error" }
   /api/auth/logout:
     post:
@@ -1454,6 +1454,25 @@ components:
             type: object
             required: [error]
             properties: { error: { type: string } }
+    AuthError:
+      description: >-
+        Refused on a sign-in screen. The error text is English; reason, when
+        present, says which refusal it is, for a client to word in the user's
+        language (issue #194): wrong_credentials (username or password),
+        too_many_tries (429), signin_expired (the two-step ticket: enter the
+        password again), passkey_expired (the passkey token: try again),
+        wrong_code, unknown_passkey, already_set_up, invalid_username,
+        invalid_password, display_name_too_long.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: { type: string }
+              reason:
+                type: string
+                enum: [wrong_credentials, too_many_tries, signin_expired, passkey_expired, wrong_code, unknown_passkey, already_set_up, invalid_username, invalid_password, display_name_too_long]
     ConfirmPassword:
       description: >-
         Refused. With reason confirm_password, the session has not confirmed the

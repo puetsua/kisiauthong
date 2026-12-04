@@ -425,18 +425,54 @@ func (f *failures) reset(key string) {
 
 /* ---------- validation ---------- */
 
+// The reasons of the refusals on the sign-in screens (signing in, the two-step code, passkeys, the
+// first user's setup): the web UI shows its own words for them, in the user's language (issue #194).
+// The error text stays English, for API clients and logs.
+const (
+	reasonWrongCredentials = "wrong_credentials"
+	reasonTooManyTries     = "too_many_tries"
+	reasonSigninExpired    = "signin_expired"  // the two-step step waited too long: enter the password again
+	reasonPasskeyExpired   = "passkey_expired" // the passkey ceremony waited too long: try again
+	reasonWrongCode        = "wrong_code"
+	reasonUnknownPasskey   = "unknown_passkey"
+	reasonAlreadySetUp     = "already_set_up"
+	reasonBadUsername      = "invalid_username"
+	reasonBadPassword      = "invalid_password"
+	reasonLongDisplayName  = "display_name_too_long"
+)
+
+// writeReason answers an error with its machine-readable reason.
+func writeReason(w http.ResponseWriter, code int, msg, reason string) {
+	writeJSON(w, code, map[string]string{"error": msg, "reason": reason})
+}
+
+// reasonError is a validation error that carries its reason.
+type reasonError struct{ msg, reason string }
+
+func (e reasonError) Error() string { return e.msg }
+
+// writeErrOf answers err, with its reason when it has one.
+func writeErrOf(w http.ResponseWriter, code int, err error) {
+	var re reasonError
+	if errors.As(err, &re) {
+		writeReason(w, code, re.msg, re.reason)
+		return
+	}
+	writeErr(w, code, err.Error())
+}
+
 var usernameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{2,31}$`)
 
 func validCredentials(username, password string) error {
 	if !usernameRe.MatchString(username) {
-		return fmt.Errorf("username must be 3-32 letters, digits, '.', '_' or '-'")
+		return reasonError{"username must be 3-32 letters, digits, '.', '_' or '-'", reasonBadUsername}
 	}
 	return validPassword(password)
 }
 
 func validPassword(pw string) error {
 	if n := utf8.RuneCountInString(pw); n < minPassword || n > maxPassword {
-		return fmt.Errorf("password must be %d-%d characters", minPassword, maxPassword)
+		return reasonError{fmt.Sprintf("password must be %d-%d characters", minPassword, maxPassword), reasonBadPassword}
 	}
 	return nil
 }
@@ -444,7 +480,7 @@ func validPassword(pw string) error {
 func cleanDisplayName(n string) (string, error) {
 	n = strings.TrimSpace(n)
 	if utf8.RuneCountInString(n) > 60 {
-		return "", fmt.Errorf("display name longer than 60 characters")
+		return "", reasonError{"display name longer than 60 characters", reasonLongDisplayName}
 	}
 	return n, nil
 }
@@ -486,12 +522,12 @@ func handleSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	body.Username = strings.TrimSpace(body.Username)
 	if err := validCredentials(body.Username, body.Password); err != nil {
-		writeErr(w, 400, err.Error())
+		writeErrOf(w, 400, err)
 		return
 	}
 	name, err := cleanDisplayName(body.DisplayName)
 	if err != nil {
-		writeErr(w, 400, err.Error())
+		writeErrOf(w, 400, err)
 		return
 	}
 	hash, err := hashPassword(body.Password)
@@ -502,7 +538,7 @@ func handleSetup(w http.ResponseWriter, r *http.Request) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	if setup, err := store.needsSetup(); err != nil || !setup {
-		writeErr(w, 409, "already set up: sign in instead")
+		writeReason(w, 409, "already set up: sign in instead", reasonAlreadySetUp)
 		return
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -544,7 +580,7 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	key := clientKey(r)
 	if signinFailures.blocked(key) {
-		writeErr(w, 429, "too many failed sign-ins; try again in a few minutes")
+		writeReason(w, 429, "too many failed sign-ins; try again in a few minutes", reasonTooManyTries)
 		return
 	}
 	store.mu.Lock()
@@ -554,7 +590,7 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 	if err == sql.ErrNoRows || hash == "" {
 		verifyPassword(dummyHash, body.Password) // same cost whether or not the user exists
 		signinFailures.add(key)
-		writeErr(w, 401, "wrong username or password")
+		writeReason(w, 401, "wrong username or password", reasonWrongCredentials)
 		return
 	}
 	if err != nil {
@@ -563,7 +599,7 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	if !verifyPassword(hash, body.Password) {
 		signinFailures.add(key)
-		writeErr(w, 401, "wrong username or password")
+		writeReason(w, 401, "wrong username or password", reasonWrongCredentials)
 		return
 	}
 	signinFailures.reset(key)
