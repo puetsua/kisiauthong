@@ -144,7 +144,7 @@ const I18N = {
     "Template added.": "範本已新增。", "Template updated.": "範本已更新。", "Add template": "新增範本",
     "New transaction template": "新增交易範本", "Edit transaction template": "編輯交易範本", "Streaming": "影音串流", "Frequency": "頻率", "Day of month": "每月日期", "Start date": "開始日期",
     "Expected min (variable bill, optional)": "預計最低（金額不固定的帳單，選填）", "Expected max (variable bill, optional)": "預計最高（金額不固定的帳單，選填）",
-    "variable {min}–{max}": "不固定 {min}–{max}", "day {n}": "{n} 日", "from {date}": "自 {date} 起",
+    "variable {min}–{max}": "不固定 {min}–{max}", "day {n}": "{n} 日", "from {date}": "自 {date} 起", "from {start} to {end}": "自 {start} 至 {end}",
     "Generated {n} due transaction(s).": "已產生 {n} 筆到期交易。",
     // confirm
     "Confirm expected transaction": "確認預計交易", "Delete": "刪除",

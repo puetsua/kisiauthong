@@ -1550,7 +1550,37 @@ function screenAccounts(v) {
   bindDetails(v);
 }
 
-const scheduleText = (s) => lbl(FREQ_L, s.frequency) + (s.dayOfMonth ? " · " + __("day {n}", { n: s.dayOfMonth }) : "");
+// A template's schedule as the generator follows it (server/domain.go, Occurrences; issue #195): every
+// interval days or weeks from the start date (so weekly falls on the start date's weekday, whatever dayOfMonth
+// the form sent), or every interval months, quarters or years on dayOfMonth (yearly in the start date's month).
+function scheduleText(s) {
+  const n = Math.max(1, s.interval || 1), f = s.frequency, day = s.dayOfMonth || 1;
+  const every = (one, key, k) => (n > 1 ? __(key, { n: n * (k || 1) }) : __(one));
+  const fmtStart = (opts) => { try { return new Intl.DateTimeFormat(LANG, opts).format(parseDay(s.startDate)); } catch (e) { return ""; } };
+  const onDay = " · " + __("day {n}", { n: day });
+  switch (f) {
+    case "daily": return every(N_("Daily"), N_("Every {n} days"));
+    case "weekly": { const wd = s.startDate ? fmtStart({ weekday: "short" }) : ""; return every(N_("Weekly"), N_("Every {n} weeks")) + (wd ? " · " + wd : ""); }
+    case "monthly": return every(N_("Monthly"), N_("Every {n} months")) + onDay;
+    case "quarterly": return every(N_("Quarterly"), N_("Every {n} months"), 3) + onDay;
+    case "yearly": {
+      if (!s.startDate) return every(N_("Yearly"), N_("Every {n} years")) + onDay;
+      // the start date's month on dayOfMonth, clamped to that month's length as the generator does (in a leap year)
+      const m = parseDay(s.startDate).getMonth(), md = new Date(2000, m, Math.min(day, new Date(2000, m + 1, 0).getDate()));
+      let when = "";
+      try { when = new Intl.DateTimeFormat(LANG, { month: "short", day: "numeric" }).format(md); } catch (e) { /* no Intl: the day alone */ }
+      return every(N_("Yearly"), N_("Every {n} years")) + (when ? " · " + when : onDay);
+    }
+    default: return lbl(FREQ_L, f);
+  }
+}
+// the second line under the schedule, as HTML: from the start date, until the end date when there is one;
+// each date stays on one line (.sdate), so a narrow column wraps between them, not inside one
+function scheduleSpan(s) {
+  const d = (iso) => `<span class="sdate">${esc(dayLabel(iso))}</span>`;
+  return s.endDate ? esc(__("from {start} to {end}")).replace("{start}", d(s.startDate)).replace("{end}", d(s.endDate))
+    : esc(__("from {date}")).replace("{date}", d(s.startDate));
+}
 const isShortcut = (tp) => tp.schedule.frequency === "never";
 function screenTemplates(v) {
   const name = (t) => ({ l: N_("Template"), v: `<button class="titlelink" data-detail-template="${esc(t.id)}">${esc(t.name)}</button>${t.template.expectedRangeMinor ? `<br><span class="chip due">${esc(__("variable {min}–{max}", { min: fmt(t.template.expectedRangeMinor.min, t.template.currency), max: fmt(t.template.expectedRangeMinor.max, t.template.currency) }))}</span>` : ""}` });
@@ -1558,7 +1588,7 @@ function screenTemplates(v) {
   const status = (t) => ({ l: N_("Status"), v: esc(t.enabled ? __("Enabled") : __("Paused")) });
   const all = state.data.transactionTemplates;
   const rows = all.filter((t) => !isShortcut(t)).map((t) => row([name(t), what(t, N_("Generates")),
-    { l: N_("Schedule"), v: `${esc(scheduleText(t.schedule))}<br><span class="muted">${esc(__("from {date}", { date: dayLabel(t.schedule.startDate) }))}</span>` },
+    { l: N_("Schedule"), v: `${esc(scheduleText(t.schedule))}<br><span class="muted">${scheduleSpan(t.schedule)}</span>` },
     { l: N_("Next due"), v: esc(t.nextDue ? dayLabel(t.nextDue) : "—") }, status(t)])).join("");
   const cuts = all.filter(isShortcut).map((t) => row([name(t), what(t, N_("Fills in")), status(t)])).join("");
   v.innerHTML = `<section class="panel"><div class="panelhead"><h3>${esc(__("Transaction templates"))}</h3><span><button class="smallbtn" id="genBtn">${esc(__("Generate due"))}</button> <button class="smallbtn" id="newTpl">${esc(__("+ New template"))}</button></span></div>

@@ -336,6 +336,7 @@ dialog textarea{width:100%;padding:10px;border:1px solid var(--fieldline);border
 .amtstyle .psumpart .amt.out{color:var(--amt-out)}[data-amounts=sign] .amtstyle .psumpart .amt{color:var(--ink)}
 [data-amounts=color] .amtstyle .asign{font-size:0}
 .feed li>.smallbtn{flex:none}
+.sdate{white-space:nowrap}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 /* transaction detail popup */
 /* transaction period paging */

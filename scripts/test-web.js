@@ -48,7 +48,7 @@ sandbox.window = sandbox;
 vm.createContext(sandbox);
 vm.runInContext(read("i18n.js"), sandbox, { filename: "i18n.js" });
 vm.runInContext(read("theme.js"), sandbox, { filename: "theme.js" });
-vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, pickEditColours, copyOtherSet, applyThemeJSON, saveThemeDraft, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML, dashGrid, screenDashboard, screenCashFlow, cashFlowBody, errMsg, byNewest, whenKey, txnWhen, txnDay, deviceTZ };", sandbox, { filename: "app.js" });
+vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, pickEditColours, copyOtherSet, applyThemeJSON, saveThemeDraft, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML, dashGrid, screenDashboard, screenCashFlow, cashFlowBody, errMsg, byNewest, whenKey, txnWhen, txnDay, deviceTZ, scheduleText, scheduleSpan };", sandbox, { filename: "app.js" });
 const t = sandbox.__t;
 
 // made-up data: today is 2026-11-18; one own account with a reserve, two scheduled rows out and one in
@@ -134,6 +134,37 @@ test("a long title with a note never widens a phone page (#193)", () => {
   for (const sel of ["ftitle", "fsub"]) assert.match(css, new RegExp("^\\." + sel + "\\{position:relative;[^}]*overflow:hidden", "m"), sel);
   assert.match(css, /\.ftitle\.hasmemo \.ftext\{min-width:0;overflow:hidden;text-overflow:ellipsis\}/);
   assert.match(css, /\.ftitle\.hasmemo \.fmemo\{flex:none\}/);
+});
+
+test("template schedule label follows the generator: interval, weekday, month, end date (#195)", () => {
+  const S = (frequency, interval, dayOfMonth, startDate, endDate) => ({ frequency, interval, dayOfMonth, startDate, endDate });
+  const cases = [
+    [S("monthly", 2, 20, "2026-02-20"), "Every 2 months · day 20", "每 2 個月 · 20 日"],
+    [S("monthly", 1, 5, "2026-01-05"), "Monthly · day 5", "每月 · 5 日"],
+    // weekly falls on the start date's weekday (2026-12-07 is a Monday); the dayOfMonth the form sends is not shown
+    [S("weekly", 1, 1, "2026-12-07"), "Weekly · Mon", "每週 · 週一"],
+    [S("weekly", 2, 1, "2026-12-03"), "Every 2 weeks · Thu", "每 2 週 · 週四"],
+    [S("daily", 1, 1, "2026-12-01"), "Daily", "每日"],
+    [S("daily", 3, 0, "2026-12-01"), "Every 3 days", "每 3 天"],
+    [S("quarterly", 1, 15, "2026-01-15"), "Quarterly · day 15", "每季 · 15 日"],
+    [S("quarterly", 2, 15, "2026-01-15"), "Every 6 months · day 15", "每 6 個月 · 15 日"],
+    // yearly: the start date's month on the day of month
+    [S("yearly", 1, 8, "2026-03-08"), "Yearly · Mar 8", "每年 · 3月8日"],
+    [S("yearly", 2, 31, "2025-10-31"), "Every 2 years · Oct 31", "每 2 年 · 10月31日"],
+    [S("yearly", 1, 31, "2026-02-10"), "Yearly · Feb 29", "每年 · 2月29日"],
+    [S("monthly", 0, 0, "2026-01-01"), "Monthly · day 1", "每月 · 1 日"],
+  ];
+  try {
+    for (const [s, en, zh] of cases) {
+      t.setLang("en"); assert.strictEqual(t.scheduleText(s), en, JSON.stringify(s));
+      t.setLang("zh-TW"); assert.strictEqual(t.scheduleText(s), zh, JSON.stringify(s));
+    }
+    // the second line: the end date when there is one, each date kept on one line
+    t.setLang("zh-TW");
+    assert.match(t.scheduleSpan(S("weekly", 2, 1, "2026-12-03", "2027-06-24")), /^自 <span class="sdate">2026年12月3日\s?週四<\/span> 至 <span class="sdate">2027年6月24日\s?週四<\/span>$/);
+    t.setLang("en");
+    assert.match(t.scheduleSpan(S("monthly", 1, 5, "2026-01-05")), /^from <span class="sdate">[^<]*Jan 5, 2026<\/span>$/);
+  } finally { t.setLang("en"); }
 });
 
 test("account page: unknown id goes back to Accounts", () => {
