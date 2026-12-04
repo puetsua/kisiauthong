@@ -58,7 +58,25 @@ function currencyOptions(selected) {
   return `<optgroup label="${esc(__("Frequently used"))}">${top.map((c) => curOption(c, sel)).join("")}</optgroup>`
     + (rest.length ? `<optgroup label="${esc(__("All currencies"))}">${rest.map((c) => curOption(c, sel)).join("")}</optgroup>` : "");
 }
-const toMinor = (a, c) => Math.round(parseFloat(a || 0) * Math.pow(10, expOf(c)));
+// A typed amount ("12.5", "-3", "1e3": what a number field gives) in minor units, by string arithmetic, never
+// floats (AGENTS §4, issue #186). Digits past the currency's precision round half away from zero. "" is 0;
+// anything else that is not a number, or above MAX_MINOR in size, throws.
+const MAX_MINOR = 1e15;
+function toMinor(a, c) {
+  const s = String(a == null ? "" : a).trim(), m = /^([+-]?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i.exec(s);
+  if (!s) return 0;
+  const all = m ? m[2] + (m[3] || "") : "", d = all.replace(/^0+/, "");
+  if (!all) throw new Error(__("Enter the amount as a number."));
+  if (!d) return 0;
+  // p: how many of d's digits are whole minor units (the rest is a fraction of one)
+  const p = m[2].length - (all.length - d.length) + expOf(c) + parseInt(m[4] || "0", 10);
+  if (p > 16) throw new Error(__("The amount is too large."));
+  const minor = (p > 0 ? Number(d.slice(0, p).padEnd(p, "0")) : 0) + (p >= 0 && d[p] >= "5" ? 1 : 0);
+  if (minor > MAX_MINOR) throw new Error(__("The amount is too large."));
+  return m[1] === "-" && minor ? -minor : minor;
+}
+// minor units, or 0 for what is not an amount (checks made while typing)
+const minorOr0 = (a, c) => { try { return toMinor(a, c); } catch (e) { return 0; } };
 // How amounts are written (Settings → Number format): grouped by thousands "1,074,958",
 // by ten-thousands as East Asian numbers are read "107 4958", or plain "1074958".
 // Groups of four are split by a no-break space, not a comma, so "3 5000" is not misread as a
@@ -258,7 +276,7 @@ function onSubmit(form, fn) {
     const btns = [...form.querySelectorAll("button[type=submit]")].filter((b) => !b.disabled);
     btns.forEach((b) => { b.disabled = true; });
     form.setAttribute("aria-busy", "true");
-    try { await fn(e); } finally {
+    try { await fn(e); } catch (err) { errMsg(err); } finally {
       busy = false;
       btns.forEach((b) => { b.disabled = false; });
       form.removeAttribute("aria-busy");
@@ -266,7 +284,11 @@ function onSubmit(form, fn) {
   });
 }
 // an amount for a form field: "1500" for TWD 1,500, "12.50" for USD
-const decimal = (minor, currency) => { const c = currency || defCur(); return ((minor || 0) / Math.pow(10, expOf(c))).toFixed(shownDigits(minor, c, false)); };
+function decimal(minor, currency) {
+  const c = currency || defCur(), e = expOf(c), n = Math.round(minor || 0), s = String(Math.abs(n)).padStart(e + 1, "0");
+  const whole = s.slice(0, s.length - e), frac = shownDigits(n, c, false) ? s.slice(s.length - e) : "";
+  return (n < 0 ? "-" : "") + whole + (frac ? "." + frac : "");
+}
 // state.data.accounts holds the user's own accounts; externals (kind "external") are kept apart.
 const EXT_ID = "acc-external"; // the anonymous external account (ADR 0002)
 const accById = (id) => (state.data.allAccounts || state.data.accounts).find((a) => a.id === id);
@@ -3169,7 +3191,8 @@ document.addEventListener("keydown", (e) => {
 }, true);
 $("#fSaveTpl").addEventListener("click", () => {
   showActions(false);
-  const { body } = formBody();
+  let body;
+  try { ({ body } = formBody()); } catch (e) { errMsg(e); return; }
   openTemplateDialog(null, { name: body.note, template: body, schedule: { frequency: "never" } });
 });
 function openDrawer(type, tag) {
@@ -3245,7 +3268,7 @@ function syncSchedNote() {
   $("#fPostNow").hidden = !(wasSched && future);
   if (!future && !wasSched) return;
   if (!future) { $("#fSchedHead").textContent = __("Posts when saved"); $("#fSchedText").textContent = __("Dated today or earlier: saving posts it now."); return; }
-  const { body } = formBody(), when = dayLabel(date);
+  const { body } = formBody(minorOr0), when = dayLabel(date);
   $("#fSchedHead").textContent = __("Scheduled · posts {date}", { date: when });
   $("#fSchedText").textContent = body.type === "income"
     ? __("Until then it is not in the balance of {account}, and not free to use.", { account: accName(body.toAccountId) })
@@ -3282,19 +3305,20 @@ $("#moreSheet").addEventListener("click", (e) => { if (e.target.closest("a")) sh
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#moreSheet").hidden) { showMore(false); $("#tabMore").focus(); } });
 
 // the transaction the form describes, in the API's shape; f: the raw fields. Its type is what the two
-// accounts make it (ADR 0029), whichever tab they were chosen on; every tab sends its tags.
-function formBody() {
+// accounts make it (ADR 0029), whichever tab they were chosen on; every tab sends its tags. amount reads the
+// amount field: toMinor (throws on what is not an amount) or minorOr0 for a preview.
+function formBody(amount = toMinor) {
   const f = Object.fromEntries(new FormData($("#txnForm")).entries());
   const { fromAccountId, toAccountId } = sideValues($("#fFrom"), $("#fTo")), cur = sideCur(fromAccountId, toAccountId);
   const type = flow({ type: "transfer", fromAccountId, toAccountId });
-  const body = { type, fromAccountId, toAccountId, amountMinor: toMinor(f.amount, cur), currency: cur, date: f.date, note: f.note || "", memo: f.memo || "",
+  const body = { type, fromAccountId, toAccountId, amountMinor: amount(f.amount, cur), currency: cur, date: f.date, note: f.note || "", memo: f.memo || "",
     time: f.time || "", tz: f.time ? f.tz : "", state: "posted", tagIds: pickedCats() }; // saving confirms an expected transaction
   return { f, cur, type, body };
 }
 onSubmit($("#txnForm"), async (e) => {
-  const { f, cur, body } = formBody();
+  const { body } = formBody();
   if (!body.fromAccountId || !body.toAccountId) { msg($("#fToNone").textContent || __("Choose an account to transfer to."), "error"); return; }
-  if (toMinor(f.amount, cur) === 0) { msg(__("Enter an amount other than zero."), "error"); return; }
+  if (body.amountMinor === 0) { msg(__("Enter an amount other than zero."), "error"); return; }
   try {
     const was = state.editingTxn && state.data.transactions.find((x) => x.id === state.editingTxn);
     const done = body.date > schedToday() ? __("Scheduled for {date}.", { date: dayLabel(body.date) }) : was && isSched(was) ? __("Posted.") : "";
@@ -3404,7 +3428,7 @@ function openTagDialog(kind, editId) {
   const amtsChanged = () => { if (amts.length) el.limit.value = decimal(amountFor(amts, curKey), amtCur); drawAmts(); };
   // A new list starts from what Limit says for this period, so a first change (a new budget's past months too)
   // keeps it.
-  const seedAmts = () => { if (!amts.length && parseFloat(el.limit.value) > 0) amts = [{ from: curKey, amountMinor: toMinor(el.limit.value, amtCur) }]; };
+  const seedAmts = () => { const v = minorOr0(el.limit.value, amtCur); if (!amts.length && v > 0) amts = [{ from: curKey, amountMinor: v }]; };
   // Manage: add a month (any month, past ones too), change an amount in place, remove one. The changes go into the form
   // at once, and are saved with it.
   const openAmts = () => {
@@ -3419,10 +3443,10 @@ function openTagDialog(kind, editId) {
       + `<div class="subfoot"><button type="button" class="primarybtn" id="amtDone">${esc(__("Done"))}</button></div>`);
     drawAmts(); // the list, now that the dialog is open
     const add = () => {
-      const from = monthFieldValue("amtFrom"), v = $("#amtValue").value;
-      if (!from || !(parseFloat(v) > 0)) { msg(__("Choose a month and an amount."), "error"); return; }
+      const from = monthFieldValue("amtFrom"), v = minorOr0($("#amtValue").value, amtCur);
+      if (!from || !(v > 0)) { msg(__("Choose a month and an amount."), "error"); return; }
       seedAmts();
-      amts = setAmountFrom(amts, from, toMinor(v, amtCur));
+      amts = setAmountFrom(amts, from, v);
       $("#amtValue").value = "";
       amtsChanged();
     };
@@ -3437,7 +3461,8 @@ function openTagDialog(kind, editId) {
     $("#amtRows").addEventListener("change", (e) => {
       const from = e.target.dataset && e.target.dataset.amtEdit;
       if (!from) return;
-      if (parseFloat(e.target.value) > 0) amts = setAmountFrom(amts, from, toMinor(e.target.value, amtCur));
+      const v = minorOr0(e.target.value, amtCur);
+      if (v > 0) amts = setAmountFrom(amts, from, v);
       amtsChanged(); // a cleared or zero amount goes back to what it was
     });
     $("#amtDone").addEventListener("click", () => $("#subDialog").close());
@@ -3446,7 +3471,7 @@ function openTagDialog(kind, editId) {
   $("#amtSum").addEventListener("click", (e) => { if (e.target.closest && e.target.closest("#amtManage")) openAmts(); });
   // Limit is this period's amount: changing it changes this month's entry only
   el.limit.addEventListener("change", () => {
-    const v = parseFloat(el.limit.value) > 0 ? toMinor(el.limit.value, amtCur) : 0;
+    const v = Math.max(minorOr0(el.limit.value, amtCur), 0);
     if (amts.length && v && v !== amountFor(amts, curKey)) { amts = setAmountFrom(amts, curKey, v); drawAmts(); }
   });
   // another currency: the same figures in it, as Limit keeps its figure

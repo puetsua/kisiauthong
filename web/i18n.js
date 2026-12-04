@@ -116,7 +116,7 @@ const I18N = {
     "Clear": "清除", "Today": "今天", "Spending faster than the period": "花得比時間進度快", "Expected range {min} – {max}.": "預計範圍 {min} – {max}。",
     "Expected on {date}, not confirmed yet. Check the amount and save to confirm it.": "預計在 {date}，尚未確認。核對金額後儲存即可確認。",
     "Has a note": "有備註",
-    "Details worth remembering: who, why, receipt number…": "值得記下的細節：和誰、為什麼、收據號碼…", "Enter an amount other than zero.": "金額不能是 0。",
+    "Details worth remembering: who, why, receipt number…": "值得記下的細節：和誰、為什麼、收據號碼…", "Enter an amount other than zero.": "金額不能是 0。", "Enter the amount as a number.": "請用數字輸入金額。", "The amount is too large.": "金額太大。",
     "{box} holds {amount} in {account}; you can take out at most that.": "{box}在{account}只有 {amount}，最多只能取出這個金額。",
     "External": "外部", "External accounts": "外部帳戶", "New external account": "新增外部帳戶", "External account": "外部帳戶", "Paid": "已支付",
     "Paid to": "付給", "Received from": "收自", "Employer": "雇主", "Notifications": "通知", "Notifications ({n})": "通知（{n}）", "Dismiss": "清除", "Dismiss all": "全部清除",
