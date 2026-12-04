@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"regexp"
+	"sync"
 	"time"
 	_ "time/tzdata" // IANA zones built in, so time zones work on hosts without a zoneinfo database
 )
@@ -32,7 +33,7 @@ func normalizeWhen(date, clock, tz, at *string) error {
 	if *tz == "" {
 		return fmt.Errorf("a time needs its time zone")
 	}
-	if _, err := time.LoadLocation(*tz); err != nil || *tz == "Local" {
+	if _, err := loadZone(*tz); err != nil || *tz == "Local" {
 		return fmt.Errorf("unknown time zone: %s", *tz)
 	}
 	*at = instant(*date, *clock, *tz)
@@ -45,7 +46,7 @@ func instant(date, clock, tz string) string {
 	if clock == "" || tz == "" {
 		return ""
 	}
-	loc, err := time.LoadLocation(tz)
+	loc, err := loadZone(tz)
 	if err != nil {
 		return ""
 	}
@@ -54,4 +55,35 @@ func instant(date, clock, tz string) string {
 		return ""
 	}
 	return at.UTC().Format(time.RFC3339)
+}
+
+// Zones looked up once (issue #197): time.LoadLocation reads and parses a zone's data on every
+// call, and reloading the books after each write calls instant for every timed transaction and
+// allocation. A *time.Location never changes once loaded. Only zones that load are kept, and at most
+// zoneCacheMax of them, so names that differ only in case (accepted on some file systems) cannot
+// grow the map without bound.
+var (
+	zoneMu       sync.RWMutex
+	zoneCache    = map[string]*time.Location{}
+	zoneCacheMax = 1000
+)
+
+// loadZone is time.LoadLocation, looked up once per name.
+func loadZone(name string) (*time.Location, error) {
+	zoneMu.RLock()
+	loc, ok := zoneCache[name]
+	zoneMu.RUnlock()
+	if ok {
+		return loc, nil
+	}
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		return nil, err
+	}
+	zoneMu.Lock()
+	if len(zoneCache) < zoneCacheMax {
+		zoneCache[name] = loc
+	}
+	zoneMu.Unlock()
+	return loc, nil
 }
