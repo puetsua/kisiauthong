@@ -168,6 +168,12 @@ table{width:100%;border-collapse:collapse}
 th,td{padding:8px 9px;border-bottom:1px solid var(--line);text-align:left;font-size:.93rem;vertical-align:top}
 th{font-size:.74rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+/* wide screens: the last column ends left of the add button (.fab: 60px wide, 24px from the right edge,
+   over the right end of the page), so the button never covers it in whatever row is at the bottom of the
+   window; a date or status breaks only at a space (never inside 啟用中 or inside a date), and from 1100px,
+   where there is room, not at all */
+@media (min-width:801px){td.nowrap,th.nowrap{word-break:keep-all}tr>:last-child{padding-right:64px}}
+@media (min-width:1100px){td.nowrap,th.nowrap{white-space:nowrap}}
 tr.planned td{background:var(--plannedbg)}
 tr.planned td:first-child{border-left:5px solid var(--amber)}
 tr.unconfirmed td{background:var(--plannedbg)}
