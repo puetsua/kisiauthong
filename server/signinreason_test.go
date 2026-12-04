@@ -57,3 +57,35 @@ func TestSignInRefusalsCarryAReason(t *testing.T) {
 	check("too many tries, passkey", "POST", "/api/auth/passkey?token=no-such-token", map[string]string{}, 429, reasonTooManyTries)
 	signinFailures.reset("127.0.0.1")
 }
+
+// Adding a user and changing a password or a display name answer their refusals with a reason too, so the
+// toasts in Settings are in the user's language (issue #206).
+func TestAccountRefusalsCarryAReason(t *testing.T) {
+	srv, s := testServer(t)
+	addTestUser(t, s, "alice", false)
+	if _, err := s.db.Exec(`UPDATE users SET is_admin=1 WHERE id='usr-alice'`); err != nil {
+		t.Fatal(err)
+	}
+	addTestUser(t, s, "bob", false)
+	c := newClient(t, srv)
+	signedIn(t, c, "alice")
+	check := func(what, method, path string, body interface{}, wantCode int, wantReason string) {
+		t.Helper()
+		var e map[string]string
+		if code := c.do(method, path, body, &e); code != wantCode || e["reason"] != wantReason || e["error"] == "" {
+			t.Fatalf("%s: %d %v, want %d with reason %s", what, code, e, wantCode, wantReason)
+		}
+	}
+	// adding a user
+	check("taken username", "POST", "/api/users", map[string]string{"username": "Bob", "password": "correct horse"}, 409, reasonUsernameTaken)
+	check("short username", "POST", "/api/users", map[string]string{"username": "al", "password": "correct horse"}, 400, reasonBadUsername)
+	check("short password", "POST", "/api/users", map[string]string{"username": "carol", "password": "short"}, 400, reasonBadPassword)
+	check("long display name", "POST", "/api/users", map[string]string{"username": "carol", "password": "correct horse", "displayName": strings.Repeat("x", 61)}, 400, reasonLongDisplayName)
+	// an administrator setting someone's password or display name
+	check("short reset password", "PUT", "/api/users/usr-bob", map[string]string{"password": "short"}, 400, reasonBadPassword)
+	check("long display name for a user", "PUT", "/api/users/usr-bob", map[string]string{"displayName": strings.Repeat("x", 61)}, 400, reasonLongDisplayName)
+	// the user's own password and display name
+	check("long own display name", "PUT", "/api/me", map[string]string{"displayName": strings.Repeat("x", 61)}, 400, reasonLongDisplayName)
+	check("wrong current password", "POST", "/api/me/password", map[string]string{"current": "wrong horse", "new": "correct battery"}, 403, reasonWrongCurrentPw)
+	check("short new password", "POST", "/api/me/password", map[string]string{"current": "correct horse", "new": "short"}, 400, reasonBadPassword)
+}

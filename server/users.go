@@ -178,18 +178,18 @@ func handleUsers(w http.ResponseWriter, r *http.Request, admin *User) {
 		}
 		body.Username = strings.TrimSpace(body.Username)
 		if err := validCredentials(body.Username, body.Password); err != nil {
-			writeErr(w, 400, err.Error())
+			writeErrOf(w, 400, err)
 			return
 		}
 		name, err := cleanDisplayName(body.DisplayName)
 		if err != nil {
-			writeErr(w, 400, err.Error())
+			writeErrOf(w, 400, err)
 			return
 		}
 		var taken int
 		_ = store.db.QueryRow(`SELECT count(*) FROM users WHERE username=? COLLATE NOCASE`, body.Username).Scan(&taken)
 		if taken > 0 {
-			writeErr(w, 409, "that username is taken")
+			writeReason(w, 409, "that username is taken", reasonUsernameTaken)
 			return
 		}
 		hash, err := hashPassword(body.Password)
@@ -249,7 +249,7 @@ func handleUser(w http.ResponseWriter, r *http.Request, admin *User) {
 		if body.DisplayName != nil {
 			name, err := cleanDisplayName(*body.DisplayName)
 			if err != nil {
-				writeErr(w, 400, err.Error())
+				writeErrOf(w, 400, err)
 				return
 			}
 			if _, err := store.db.Exec(`UPDATE users SET display_name=? WHERE id=?`, name, id); err != nil {
@@ -259,7 +259,7 @@ func handleUser(w http.ResponseWriter, r *http.Request, admin *User) {
 		}
 		if body.Password != nil { // a reset: the user's sessions end
 			if err := validPassword(*body.Password); err != nil {
-				writeErr(w, 400, err.Error())
+				writeErrOf(w, 400, err)
 				return
 			}
 			hash, err := hashPassword(*body.Password)

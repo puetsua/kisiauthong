@@ -2658,6 +2658,32 @@ test("templates table (#205): the next due date and the status stay on one line,
     assert.match(css, /@media \(max-width:800px\)\{\n  \.shell>\.sidebar,\.fab\{display:none\}/, "phones hide the button");
   } finally { Object.assign(d, was); }
 });
+
+test("Settings toasts (#206): adding a user and changing a password say the server's refusal in the UI language", () => {
+  const toast = $el("#toast"), was = toast.textContent;
+  const refused = (error, reason) => Object.assign(new Error(error), { status: 400, reason });
+  const said = (e) => { toast.textContent = ""; t.errMsg(e); return toast.textContent; };
+  try {
+    t.setLang("zh-TW");
+    assert.strictEqual(said(refused("that username is taken", "username_taken")), "錯誤：這個使用者名稱已有人使用。");
+    assert.strictEqual(said(refused("current password is wrong", "wrong_current_password")), "錯誤：目前的密碼錯誤。");
+    assert.strictEqual(said(refused("password must be 8-200 characters", "invalid_password")), "錯誤：密碼須為 8–200 個字元。");
+    assert.strictEqual(said(refused("display name longer than 60 characters", "display_name_too_long")), "錯誤：顯示名稱最多 60 個字元。");
+    // no reason, or one this UI does not know (a newer server): the server's text, as before
+    assert.strictEqual(said(refused("keep at least one administrator")), "錯誤：keep at least one administrator");
+    assert.strictEqual(said(refused("something new", "some_new_reason")), "錯誤：something new");
+    t.setLang("en");
+    assert.strictEqual(said(refused("that username is taken", "username_taken")), "Error: That username is taken.");
+    assert.strictEqual(said(refused("current password is wrong", "wrong_current_password")), "Error: The current password is wrong.");
+    // the server gives these reasons where the forms send their requests
+    const go = (f) => fs.readFileSync(path.join(__dirname, "..", "server", f), "utf8");
+    assert.match(go("users.go"), /writeReason\(w, 409, "that username is taken", reasonUsernameTaken\)/);
+    assert.match(go("auth.go"), /writeReason\(w, 403, "current password is wrong", reasonWrongCurrentPw\)/);
+    assert.doesNotMatch(go("users.go") + go("auth.go"), /(validCredentials|validPassword|cleanDisplayName)\([^)]*\)[^\n]*\n[^\n]*\n?[^\n]*writeErr\(w, 400, err\.Error\(\)\)/, "a validator's refusal keeps its reason (writeErrOf)");
+    // a phone-wide toast: as wide as its text up to the screen, not half the screen (it starts at left:50%)
+    assert.match(read("style.css"), /^\.toast\{position:fixed;left:50%;[^}]*width:max-content;max-width:min\(520px,calc\(100vw - 32px\)\)/m);
+  } finally { t.setLang("en"); toast.textContent = was; }
+});
 test("month field (issue #156): the months and their order follow the UI language, not the browser's", () => {
   try {
     const en = strip(t.monthFieldHTML("amtFrom", "2026-12"));

@@ -426,7 +426,8 @@ func (f *failures) reset(key string) {
 /* ---------- validation ---------- */
 
 // The reasons of the refusals on the sign-in screens (signing in, the two-step code, passkeys, the
-// first user's setup): the web UI shows its own words for them, in the user's language (issue #194).
+// first user's setup) and on the forms that add a user or change a password: the web UI shows its own
+// words for them, in the user's language (issues #194, #206).
 // The error text stays English, for API clients and logs.
 const (
 	reasonWrongCredentials = "wrong_credentials"
@@ -439,6 +440,8 @@ const (
 	reasonBadUsername      = "invalid_username"
 	reasonBadPassword      = "invalid_password"
 	reasonLongDisplayName  = "display_name_too_long"
+	reasonUsernameTaken    = "username_taken"
+	reasonWrongCurrentPw   = "wrong_current_password"
 )
 
 // writeReason answers an error with its machine-readable reason.
@@ -655,7 +658,7 @@ func handleMe(w http.ResponseWriter, r *http.Request, u *User) {
 		if body.DisplayName != nil {
 			name, err := cleanDisplayName(*body.DisplayName)
 			if err != nil {
-				writeErr(w, 400, err.Error())
+				writeErrOf(w, 400, err)
 				return
 			}
 			if _, err := store.db.Exec(`UPDATE users SET display_name=? WHERE id=?`, name, u.ID); err != nil {
@@ -686,11 +689,11 @@ func handleChangePassword(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	if hash != "" && !verifyPassword(hash, body.Current) {
-		writeErr(w, 403, "current password is wrong")
+		writeReason(w, 403, "current password is wrong", reasonWrongCurrentPw)
 		return
 	}
 	if err := validPassword(body.New); err != nil {
-		writeErr(w, 400, err.Error())
+		writeErrOf(w, 400, err)
 		return
 	}
 	nh, err := hashPassword(body.New)
