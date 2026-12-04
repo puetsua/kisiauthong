@@ -308,8 +308,14 @@ dialog textarea{width:100%;padding:10px;border:1px solid var(--fieldline);border
 .ficon.t-transfer{background:var(--ico-move-bg);color:var(--ico-move)}
 .ficon.t-allocate,.ficon.t-release{background:var(--ico-rsv-bg);color:var(--ico-rsv)}
 .fmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
-.ftitle{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fsub{font-size:.85rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* position:relative keeps the hidden .sr text inside the clipped line: without it, its static place past the
+   cut-off end of a long title widened the whole page on a phone (sideways scrolling, issue no. 193) */
+.ftitle{position:relative;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fsub{position:relative;font-size:.85rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* a title with a note: the title is cut short, the note icon after it stays in sight */
+.ftitle.hasmemo{display:flex;align-items:center}
+.ftitle.hasmemo .ftext{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ftitle.hasmemo .fmemo{flex:none}
 /* a scheduled row: the post-date chip wraps to a full-width line under the title, never clipped */
 .feedrow.withpost{flex-wrap:wrap;row-gap:4px}
 .feedrow.withpost .fmain{flex-basis:0}
