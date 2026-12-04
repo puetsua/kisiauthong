@@ -2031,7 +2031,7 @@ function allocTotals(list) {
 function allocRow(a) {
   const out = a.amountMinor < 0;
   return `<li><button type="button" class="feedrow" data-edit-alloc="${esc(a.id)}">
-      <span class="ficon t-transfer" aria-hidden="true">${typeIcon(out ? "release" : "allocate")}</span>
+      <span class="ficon t-${out ? "release" : "allocate"}" aria-hidden="true">${typeIcon(out ? "release" : "allocate")}</span>
       <span class="fmain"><span class="ftitle">${esc(a.note || (out ? __("Take out") : __("Put in")))}</span><span class="fsub"><span class="fwhen">${esc(dayLabel(a.date))}</span>${esc(accName(a.accountId))}${a.transactionTemplateId ? " · " + esc(__("Template")) : ""}</span></span>
       <span class="famt move">${out ? "−" : "+"}${esc(fmt(Math.abs(a.amountMinor), a.currency))}</span></button></li>`;
 }
