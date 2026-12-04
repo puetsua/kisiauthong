@@ -310,11 +310,13 @@ const tagName = (id) => (state.data.tags.find((t) => t.id === id) || {}).name ||
 const signed = (t) => { const k = flow(t); return k === "income" ? "+" : k === "expense" ? "−" : ""; };
 // spending exactly the limit uses it up but is not over it
 const barCls = (p) => p > 100 ? "over" : p >= 80 ? "warn" : "";
+// a cell or header with nowrap keeps its text on one line on wide screens (a date, a one-word status)
+const cellCls = (c) => [c.num && "num", c.nowrap && "nowrap"].filter(Boolean).join(" ");
 function table(headers, rows) {
-  return `<div style="overflow-x:auto"><table><thead><tr>${headers.map((h) => `<th class="${h.num ? "num" : ""}">${esc(__(h.t))}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  return `<div style="overflow-x:auto"><table><thead><tr>${headers.map((h) => `<th class="${cellCls(h)}">${esc(__(h.t))}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function row(cells) {
-  return "<tr>" + cells.map((c) => `<td data-label="${esc(__(c.l))}" class="${c.num ? "num" : ""}"><div class="tdv">${c.v}</div></td>`).join("") + "</tr>";
+  return "<tr>" + cells.map((c) => `<td data-label="${esc(__(c.l))}" class="${cellCls(c)}"><div class="tdv">${c.v}</div></td>`).join("") + "</tr>";
 }
 
 /* ---------- display labels for stored enum values ---------- */
@@ -1607,16 +1609,16 @@ const isShortcut = (tp) => tp.schedule.frequency === "never";
 function screenTemplates(v) {
   const name = (t) => ({ l: N_("Template"), v: `<button class="titlelink" data-detail-template="${esc(t.id)}">${esc(t.name)}</button>${t.template.expectedRangeMinor ? `<br><span class="chip due">${esc(__("variable {min}–{max}", { min: fmt(t.template.expectedRangeMinor.min, t.template.currency), max: fmt(t.template.expectedRangeMinor.max, t.template.currency) }))}</span>` : ""}` });
   const what = (t, l) => ({ l, v: `${esc(lbl(TPL_TYPE_L, flow(t.template)))}${t.template.amountMinor > 0 ? " " + fmt(t.template.amountMinor, t.template.currency) : ""}<br><span class="muted">${esc(transferAcct(t.template))}${t.template.reserveId ? " → " + esc(resName(t.template.reserveId)) : ""}${(t.template.tagIds || []).map((id) => " → " + esc(tagName(id))).join("")}</span>` });
-  const status = (t) => ({ l: N_("Status"), v: esc(t.enabled ? __("Enabled") : __("Paused")) });
+  const status = (t) => ({ l: N_("Status"), v: esc(t.enabled ? __("Enabled") : __("Paused")), nowrap: true });
   const all = state.data.transactionTemplates;
   const rows = all.filter((t) => !isShortcut(t)).map((t) => row([name(t), what(t, N_("Generates")),
     { l: N_("Schedule"), v: `${esc(scheduleText(t.schedule))}<br><span class="muted">${scheduleSpan(t.schedule)}</span>` },
-    { l: N_("Next due"), v: esc(t.nextDue ? dayLabel(t.nextDue) : "—") }, status(t)])).join("");
+    { l: N_("Next due"), v: esc(t.nextDue ? dayLabel(t.nextDue) : "—"), nowrap: true }, status(t)])).join("");
   const cuts = all.filter(isShortcut).map((t) => row([name(t), what(t, N_("Fills in")), status(t)])).join("");
   v.innerHTML = `<section class="panel"><div class="panelhead"><h3>${esc(__("Transaction templates"))}</h3><span><button class="smallbtn" id="genBtn">${esc(__("Generate due"))}</button> <button class="smallbtn" id="newTpl">${esc(__("+ New template"))}</button></span></div>
-    ${rows ? table([{ t: "Template" }, { t: "Generates" }, { t: "Schedule" }, { t: "Next due" }, { t: "Status" }], rows) : `<div class="empty">${esc(__("No templates yet."))}</div>`}</section>
+    ${rows ? table([{ t: "Template" }, { t: "Generates" }, { t: "Schedule" }, { t: "Next due", nowrap: true }, { t: "Status", nowrap: true }], rows) : `<div class="empty">${esc(__("No templates yet."))}</div>`}</section>
     <section class="panel"><div class="panelhead"><h3>${esc(__("Shortcuts"))}</h3><button class="smallbtn" id="newCut">${esc(__("+ New shortcut"))}</button></div>
-    ${cuts ? table([{ t: "Template" }, { t: N_("Fills in") }, { t: "Status" }], cuts) : `<div class="empty">${esc(__("No shortcuts yet. In the add form, choose ⋯ and Save as template."))}</div>`}</section>`;
+    ${cuts ? table([{ t: "Template" }, { t: N_("Fills in") }, { t: "Status", nowrap: true }], cuts) : `<div class="empty">${esc(__("No shortcuts yet. In the add form, choose ⋯ and Save as template."))}</div>`}</section>`;
   $("#newTpl").addEventListener("click", () => openTemplateDialog());
   $("#newCut").addEventListener("click", () => openTemplateDialog(null, { name: "", template: null, schedule: { frequency: "never" } }));
   $("#genBtn").addEventListener("click", generateDue);

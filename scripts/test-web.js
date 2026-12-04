@@ -2632,6 +2632,32 @@ test("budget amounts (ADR 0030): the entry in effect for a month, and setting on
   assert.deepStrictEqual(["2026-11", "2026-12"].map(t.nextMonth), ["2026-12", "2027-01"], "the default month: December -> January");
   assert.deepStrictEqual(["2026-09", " 2026-9 ", "2026-13", "2026-00", "Sep 2026", "", undefined].map(t.normMonth), ["2026-09", "2026-09", "", "", "", "", ""]);
 });
+test("templates table (#205): the next due date and the status stay on one line, clear of the + button", () => {
+  const d = t.state.data, was = { transactionTemplates: d.transactionTemplates, accounts: d.accounts, externals: d.externals, allAccounts: d.allAccounts };
+  const { screenTemplates } = vm.runInContext("({ screenTemplates })", sandbox);
+  try {
+    const rent = { id: "tpl-r", name: "Rent", enabled: true, nextDue: "2026-12-05", template: { type: "transfer", fromAccountId: "a1", toAccountId: "acc-external", amountMinor: 1800000, currency: "TWD", note: "Rent" }, schedule: { frequency: "monthly", interval: 1, dayOfMonth: 5, startDate: "2026-01-05" } };
+    const cut = { id: "tpl-c", name: "Coffee", enabled: false, template: { type: "transfer", fromAccountId: "a2", toAccountId: "acc-external", amountMinor: 0, currency: "TWD", note: "" }, schedule: { frequency: "never", interval: 1 } };
+    Object.assign(d, { transactionTemplates: [rent, cut], accounts: [acc, other], externals: [ext], allAccounts: [acc, other, ext] });
+    const v = view();
+    screenTemplates(v);
+    const cls = (label) => [...v.innerHTML.matchAll(new RegExp(`<td data-label="${label}" class="([^"]*)"`, "g"))].map((m) => m[1]);
+    assert.deepStrictEqual(cls("Next due"), ["nowrap"]);
+    assert.deepStrictEqual(cls("Status"), ["nowrap", "nowrap"], "in both tables");
+    assert.deepStrictEqual(cls("Schedule"), [""], "the schedule may wrap");
+    assert.deepStrictEqual([...v.innerHTML.matchAll(/<th class="nowrap">([^<]*)</g)].map((m) => m[1]), ["Next due", "Status", "Status"]);
+    // wide screens only (phones show cards and hide the + button): one line, and the last column ends left of the
+    // button, which is 60px wide, 24px from the window's right edge, like the page's own right padding
+    const css = read("style.css");
+    const wide = css.match(/@media \(min-width:801px\)\{td\.nowrap,th\.nowrap\{word-break:keep-all\}tr>:last-child\{padding-right:(\d+)px\}\}/);
+    assert.ok(wide, "the wide-screen table rule");
+    assert.match(css, /@media \(min-width:1100px\)\{td\.nowrap,th\.nowrap\{white-space:nowrap\}\}/, "one line where there is room");
+    assert.match(css, /^\.fab\{position:fixed;right:24px;bottom:24px;[^}]*width:60px;/m);
+    assert.match(css, /^\.view\{padding:22px 24px /m);
+    assert.ok(Number(wide[1]) >= 60, "the padding covers the button's width");
+    assert.match(css, /@media \(max-width:800px\)\{\n  \.shell>\.sidebar,\.fab\{display:none\}/, "phones hide the button");
+  } finally { Object.assign(d, was); }
+});
 test("month field (issue #156): the months and their order follow the UI language, not the browser's", () => {
   try {
     const en = strip(t.monthFieldHTML("amtFrom", "2026-12"));
