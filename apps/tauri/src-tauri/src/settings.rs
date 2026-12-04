@@ -3,8 +3,8 @@
 //
 // The app's own settings, in settings.json next to servers.json. They belong
 // to this installed app, not to a server or a user, so the web UI does not
-// store them. Today there is one: whether the app checks for a newer version
-// when it opens (ADR 0025).
+// store them: whether the app checks for a newer version when it opens, and
+// the version the user closed the update prompt on (ADR 0025, issue #178).
 
 use std::fs;
 use std::io;
@@ -17,11 +17,15 @@ use serde::{Deserialize, Serialize};
 pub struct Settings {
     /// ask GitHub for a newer app once each time the app opens; on by default
     pub check_updates_at_launch: bool,
+    /// the version whose update prompt the user closed: not asked about again,
+    /// a newer one is (issue #178)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skipped_update: Option<String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { check_updates_at_launch: true }
+        Settings { check_updates_at_launch: true, skipped_update: None }
     }
 }
 
@@ -55,9 +59,16 @@ mod tests {
         assert!(Settings::load(&file).check_updates_at_launch, "unreadable: the default");
         fs::write(&file, "{}").unwrap();
         assert!(Settings::load(&file).check_updates_at_launch, "missing key: the default");
-        Settings { check_updates_at_launch: false }.save(&file).unwrap();
+        Settings { check_updates_at_launch: false, ..Settings::default() }.save(&file).unwrap();
         assert!(!Settings::load(&file).check_updates_at_launch);
-        assert_eq!(fs::read_to_string(&file).unwrap().contains("\"checkUpdatesAtLaunch\": false"), true);
+        assert!(fs::read_to_string(&file).unwrap().contains("\"checkUpdatesAtLaunch\": false"));
+        assert_eq!(Settings::load(&file).skipped_update, None, "nothing skipped: not written");
+        assert!(!fs::read_to_string(&file).unwrap().contains("skippedUpdate"));
+        let skipped = Settings { skipped_update: Some("0.10.0".into()), ..Settings::default() };
+        skipped.save(&file).unwrap();
+        assert_eq!(Settings::load(&file), skipped, "the skipped version is kept");
+        fs::write(&file, r#"{"checkUpdatesAtLaunch": false}"#).unwrap();
+        assert_eq!(Settings::load(&file).skipped_update, None, "a settings.json from before #178");
         let _ = fs::remove_dir_all(&dir);
     }
 }

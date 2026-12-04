@@ -13,6 +13,8 @@ fn main() {
             "update_settings",
             "app_info",
             "update_prompt",
+            "update_prompt_install",
+            "update_skip",
             "open_updates",
             "returned",
             "servers",

@@ -2273,11 +2273,13 @@ async function drawAppAbout() {
   if ($("#appUpdates")) $("#appUpdates").addEventListener("click", () => shell.updates(LANG).catch((e) => msg(String((e && e.message) || e), "error")));
 }
 // The app's check at launch found a newer version (issue #178, ADR 0025): ask once whether to update,
-// in the dialog, once signed in and no other popup is open. Update opens the app's App updates screen,
-// which shows the download and installs on its own button; ✕ or Esc leave the app as it is. The app
-// hands the version out once per launch, so another server or a reload does not ask again. It fires
-// "kisiauthong-update" when its check is done, for a page that asked before. Older apps have no
-// updatePrompt, and in a browser there is no app.
+// in the dialog, once signed in and no other popup is open. Update installs it at once, as the App
+// updates screen does: Android downloads it and hands it to the system installer, Windows and macOS
+// install it and restart. The button says it is downloading; the outcome or an error shows in the
+// dialog. ✕ or Esc skip this version: the app keeps it in its settings and asks again only for a newer
+// one (Settings → About still says it is available). The app hands the version out once per launch,
+// so another server or a reload does not ask again, and fires "kisiauthong-update" when its check is
+// done, for a page that asked before. Older apps have no updatePrompt, and in a browser there is no app.
 const popupOpen = () => $("#dialog").open || $("#subDialog").open || !$("#drawer").hidden;
 let updAsk = null; // what the app answered, until the dialog can open
 async function askToUpdate() {
@@ -2289,19 +2291,55 @@ async function askToUpdate() {
   updAsk = p;
   showUpdatePrompt();
 }
+// the app's install errors are "code" or "code: detail" (apps/tauri/src-tauri/src/lib.rs, update.rs)
+const UPD_ERR = {
+  unreachable: N_("Could not reach GitHub. Check that this device is online."),
+  checksum: N_("The download could not be verified, so it was not installed."),
+  signature: N_("The download could not be verified, so it was not installed."),
+  download: N_("The download failed. ({detail})"),
+  installer: N_("Android could not open its installer. ({detail})"),
+  checkFirst: N_("This update is no longer available. Check for updates in Settings → About."),
+};
+function updError(e) {
+  const raw = String((e && e.message) || e), m = raw.match(/^(\w+)(?::\s*([\s\S]*))?$/);
+  return m && UPD_ERR[m[1]] ? __(UPD_ERR[m[1]], { detail: m[2] || "" }) : __("Could not install the update. ({detail})", { detail: raw });
+}
 function showUpdatePrompt() {
   if (!updAsk) return;
   if (!state.me || popupOpen()) { setTimeout(showUpdatePrompt, 2000); return; }
-  const p = updAsk, dlg = $("#dialog");
+  const p = updAsk, dlg = $("#dialog"), shell = appShell(), android = p.platform === "android";
   updAsk = null;
   openDialog(__("Version {version} is available", { version: p.version }), `<form id="dialogForm">
-    <p class="wide muted">${esc(__("This app is version {version}. It checks for updates each time it opens; you can turn this off in App updates.", { version: p.current }))}</p>
-    <button class="primarybtn big" type="submit">${esc(__("Update"))}</button></form>`);
+    <p class="wide muted">${esc(__("You have {version}.", { version: p.current }))}</p>
+    <p class="wide muted" id="updState" aria-live="polite" hidden></p>
+    <p class="wide autherr" id="updErr" role="alert" hidden></p>
+    <button class="primarybtn big" type="submit" id="updGo">${esc(__("Update"))}</button></form>`);
+  // the version alone in the body font (.titlever): Georgia's old-style 0 looks like an o
+  $("#dialogTitle").innerHTML = esc(__("Version {version} is available", { version: "\u0001" })).replace("\u0001", `<span class="titlever">${esc(p.version)}</span>`);
   dlg.classList.add("updatedlg");
-  dlg.addEventListener("close", () => dlg.classList.remove("updatedlg"), { once: true });
-  onSubmit($("#dialogForm"), () => {
-    dlg.close();
-    return appShell().updates(LANG).catch((x) => msg(String((x && x.message) || x), "error"));
+  let tapped = false; // closed without Update: skip this version
+  dlg.addEventListener("close", () => {
+    dlg.classList.remove("updatedlg");
+    if (!tapped && typeof shell.skipUpdate === "function") shell.skipUpdate(p.version).catch(() => {});
+  }, { once: true });
+  const go = $("#updGo"), st = $("#updState"), err = $("#updErr");
+  const say = (text) => { st.textContent = text; st.hidden = !text; };
+  onSubmit($("#dialogForm"), async () => {
+    tapped = true;
+    err.hidden = true;
+    say(android ? "" : __("The app restarts when it is done."));
+    go.textContent = __("Downloading…");
+    try {
+      // on Windows and macOS this settles only on an error: the app restarts
+      const status = await shell.installUpdate(p.version);
+      say(status === "permission" ? __("Allow KiSiauThong to install apps on the screen Android opened, then come back and tap Update.") : __("Follow Android's prompt to finish installing."));
+    } catch (x) {
+      say("");
+      err.textContent = updError(x);
+      err.hidden = false;
+    }
+    // still a button afterwards: each download is a new file, so trying again is safe
+    go.textContent = __("Update");
   });
 }
 window.addEventListener("kisiauthong-update", askToUpdate);

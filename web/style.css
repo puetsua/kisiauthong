@@ -752,6 +752,9 @@ dialog .iconpick label{margin:0;display:block;cursor:pointer}
 /* a Settings row label with its (i) after it (issue #117) */
 .slline{display:flex;align-items:center;gap:2px;min-width:0}
 dialog.helpdlg,dialog.updatedlg{width:min(560px,calc(100vw - 32px))}
+/* the update prompt (issue #178): lines close together like Confirm it's you; the version in the title in the body font, whose figures are lining: Georgia's old-style 0.10.0 reads as o.1o.o */
+dialog.updatedlg #dialogForm>p{margin:10px 0 0}
+.titlever{font-family:"Segoe UI",system-ui,sans-serif;font-variant-numeric:lining-nums}
 .helplist{margin:4px 0 0;padding-left:1.2em;line-height:1.55}
 .helplist li+li{margin-top:8px}
 .shint.err{color:var(--red)}

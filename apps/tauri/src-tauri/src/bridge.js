@@ -14,7 +14,7 @@
   };
   Object.defineProperty(window, "kisiauthongApp", {
     value: Object.freeze({
-      // the bridge's own version: 2 added appInfo and updates, 3 updatePrompt
+      // the bridge's own version: 2 added appInfo and updates, 3 updatePrompt, installUpdate, skipUpdate
       version: 3,
       // → { active: id | null, servers: [{ id, name?, url, lastUsed? }] }
       servers: function () { return call("servers"); },
@@ -31,10 +31,15 @@
       // → { version: "0.3.0", platform: "android" | "ios" | "macos" | "windows" | "linux", updates: boolean,
       //     available?: "0.4.0" (a newer version found at launch or by a check; ADR 0025) }
       appInfo: function () { return call("app_info"); },
-      // → { version: "0.10.0", current: "0.9.0" } once per launch, when the check at launch found a
-      //   newer version (issue #178), else null. The app fires "kisiauthong-update" on window when
-      //   that check is done, for a page that asked before it was.
+      // → { version: "0.10.0", current: "0.9.0", platform } once per launch, when the check at launch
+      //   found a newer version the user has not skipped (issue #178), else null. The app fires
+      //   "kisiauthong-update" on window when that check is done, for a page that asked before it was.
       updatePrompt: function () { return call("update_prompt"); },
+      // the prompt's Update: installs the version it showed → "started" | "permission" (Android); the
+      // desktop apps restart, so it settles only on an error ("code" or "code: detail")
+      installUpdate: function (version) { return call("update_prompt_install", { version: String(version) }); },
+      // the prompt's ✕: do not ask about this version again
+      skipUpdate: function (version) { return call("update_skip", { version: String(version) }); },
       // open the app's App updates screen, which checks at once (only where appInfo().updates)
       updates: function (lang) { return call("open_updates", { lang: lang || null }); },
     }),

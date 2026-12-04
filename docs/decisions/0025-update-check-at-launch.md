@@ -4,7 +4,7 @@
 Date: 2026-11-22
 Status: accepted (issue #68, and the launch check asked for in #33); amends
 ADR 0020 and ADR 0024; amended 2026-12-04 (issue #178): a newer version found
-at launch is asked about once
+at launch is asked about once, installs from the prompt, and can be skipped
 
 ## Context
 
@@ -31,9 +31,9 @@ off switch.
     banner or sound.
   - A failed check is forgotten: nothing is shown, and the next launch tries
     again.
-- **Nothing installs on its own.** Installing still needs *Check for updates*
-  (or *Update* in the prompt), then *Download and install* (Android) or
-  *Update and restart* (desktop).
+- **Nothing installs on its own.** Installing needs *Check for updates*,
+  then *Download and install* (Android) or *Update and restart* (desktop), or
+  the user's tap on *Update* in the prompt (amended below).
 - **The same single request** as in ADR 0020 and ADR 0024 (the GitHub release
   API on Android, `latest.json` on desktop). It carries no account, server or
   user data, and only a generic `User-Agent`. It goes out at most once per
@@ -57,16 +57,36 @@ rule for an available update, and only for that:
   With *Check for updates when the app opens* off there is no check, and so
   no prompt.
 - **The dialog** (`#dialog`, `docs/ui-guide.md`): the title "Version X is
-  available", one line with the app's version and that the check can be
-  turned off in App updates, and one full-width button, *Update*. It opens the App
-  updates screen, which checks again and shows the download's size;
-  installing still needs that screen's *Download and install* or *Update and
-  restart*. ✕ and Esc close the dialog and change nothing; there is no
-  separate Cancel. It waits until no other dialog or the transaction panel
-  is open.
+  available", "You have Y.", and one full-width button, *Update*. There is
+  no separate Cancel. It waits until no other dialog or the transaction
+  panel is open.
+- **Update installs at once**, with no second tap and no detour through the
+  App updates screen: `kisiauthongApp.installUpdate(version)` does what that
+  screen's *Download and install* (Android: download, check, hand the APK to
+  the system installer) or *Update and restart* (Windows, macOS) does. The
+  page passes only the version it showed; the shell installs only when that
+  is the version it asked about and the update it found, and picks the file
+  and its source itself. While it runs the button says *Downloading…*; on
+  the desktop a line says the app restarts when done; Android's outcome
+  (allow installing apps, or follow the installer) and any error show in the
+  dialog, and the button stays to try again. Nothing installs without that
+  tap.
+- **✕ or Esc skip that version.** `kisiauthongApp.skipUpdate(version)` keeps
+  it in `settings.json` (`skippedUpdate`), and the prompt does not come back
+  for it; a newer version is asked about again. Closing after a tap on
+  *Update* skips nothing. Settings → About still shows "Version X is
+  available", and *Check for updates* still offers it.
+- **Bridge commands.** `update_prompt`, `update_prompt_install` and
+  `update_skip` are in the `bridge` set, so a saved server's page can call
+  them; the latter two act only on the version the shell asked about. The App
+  updates screen's own `update_check` and `update_install` stay on the
+  bundled screen only. A saved server's page can therefore start installing
+  the official update the shell found, with its checksum and signature
+  checks, but cannot choose what is installed.
 - **Not a nudge** (ADR 0015): it is about the app the user installed, not
-  their books, and it appears only while the user leaves the check at
-  launch on. ADR 0015 records it as an exception.
+  their books, it appears only while the user leaves the check at launch on,
+  and a version the user closed it on is not asked about again. ADR 0015
+  records it as an exception.
 - Older web UIs do not call `updatePrompt`, and stay quiet. Older apps have
   no `updatePrompt`, and the web UI asks nothing (ADR 0022).
 

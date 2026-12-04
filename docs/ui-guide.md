@@ -275,11 +275,16 @@ Check every UI change at 390×844 and 360 wide as well as on desktop.
   the app's check at launch found a newer version, once per launch, after
   signing in and when no other dialog or the transaction panel is open.
   `#dialog` (`dialog.updatedlg`, 560px like the help dialog): the title
-  "Version X is available", one muted line (the app's version, and that the
-  check can be turned off in App updates), and one full-width
-  `.primarybtn.big` *Update*, which opens the App updates screen.
-  ✕ and Esc dismiss it; no Cancel beside ✕. The one exception to ADR 0015's
-  no-prompts rule.
+  "Version X is available" (X in the body font, `.titlever`: the title
+  font's old-style 0 reads as an o), one muted line "You have Y.", and one
+  full-width
+  `.primarybtn.big` *Update*, which installs at once (no detour through App
+  updates). While it runs the button reads *Downloading…* (disabled); on the
+  desktop a muted line says the app restarts when done. Android's outcome
+  shows as a muted line, an error as `.autherr` (`role="alert"`) above the
+  button, which stays for another try. ✕ and Esc skip that version (the app
+  keeps it; a newer one is asked about); no Cancel beside ✕. The one
+  exception to ADR 0015's no-prompts rule.
 - **The apps' App updates screen** (`apps/tauri/src/`, `mode=update`): the
   app's version, the status line, one primary button (Check → Download and
   install / Update and restart), Back, then a plain checkbox *Check for
@@ -413,7 +418,7 @@ popup only.
 | Transaction panel | `#drawer` + `#drawerBackdrop` | adding, editing, confirming a transaction | ✕, backdrop, Esc, saving |
 | Dialog | `<dialog id="dialog">` via `openDialog(title, html)` | create/edit forms (accounts, tags, templates), details, confirmations with content | ✕, Esc, submitting |
 | Stacked dialog | `<dialog id="subDialog" class="subdlg">` via `openSubDialog(title, html)`, above `#dialog` | a list the form edits that would make the form grow (a budget's amount by month) | ✕, Esc, Done; focus returns to the button that opened it |
-| Update prompt | `#dialog` via `showUpdatePrompt()` (`dialog.updatedlg`), only inside the app (issue #178) | once per launch, when the app's check at launch found a newer version | ✕, Esc, Update (opens App updates) |
+| Update prompt | `#dialog` via `showUpdatePrompt()` (`dialog.updatedlg`), only inside the app (issue #178) | once per launch, when the app's check at launch found a newer version the user has not skipped | ✕ or Esc (skips that version); Update installs, the dialog stays for progress and errors |
 | Confirm it's you | `#subDialog` via `askPassword()`, opened by `api()` on a 403 with `reason: confirm_password` (issue #123) | the password before turning on two-step verification, adding a passkey or creating an API key; the refused request runs again once confirmed, a wrong password shows under the field | ✕ or Esc (the request is dropped silently), Continue: the one action, the full-width `.primarybtn.big` submit of a form dialog (`dialogForm`); no Cancel beside ✕ |
 | Menu | `.usermenu`, `.actmenu` | a short list of actions on one thing | choosing, clicking outside, Esc (focus returns to the trigger) |
 | Notifications | `#notifPanel` | the bell's list | the bell, clicking outside, Esc |

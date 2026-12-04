@@ -3123,49 +3123,96 @@ test("reserve allocation rows (#188): the icon takes the reserve colour (--ico-r
   assert.match(takeOut, /class="ficon t-release"/);
   assert.doesNotMatch(putIn + takeOut, /t-transfer/);
 });
-later.push(["app update prompt (issue #178): asked once, in the dialog, one Update button that opens App updates", async () => {
+later.push(["app update prompt (issue #178): asked once; Update installs in the dialog; ✕ skips the version", async () => {
   const settle = () => new Promise((r) => setTimeout(r, 0));
   const dlg = $el("#dialog"), title = $el("#dialogTitle"), body = $el("#dialogBody");
   dlg.open = false; $el("#subDialog").open = false; $el("#drawer").hidden = true;
   title.textContent = ""; body.innerHTML = "";
-  let answers = [{ version: "0.10.0", current: "0.9.0" }];
-  const opened = [];
-  const ask = () => { const p = answers.shift() || null; return Promise.resolve(p); };
+  // fresh elements for one dialog: what app.js adds to them is that dialog's own
+  const fresh = () => { for (const k of ["#dialog", "#dialogForm", "#updGo", "#updState", "#updErr"]) elements.delete(k); const d = $el("#dialog"); d.open = false; return d; };
+  let answers = [{ version: "0.10.0", current: "0.9.0", platform: "android" }];
+  const calls = [];
+  let install = () => Promise.resolve("started");
+  const app = {
+    updatePrompt: () => Promise.resolve(answers.shift() || null),
+    installUpdate: (v) => { calls.push(["install", v]); return install(); },
+    skipUpdate: (v) => { calls.push(["skip", v]); return Promise.resolve(); },
+    updates: () => { calls.push(["screen"]); return Promise.resolve(); },
+  };
   t.state.me = { username: "demo" };
   await t.askToUpdate();
   assert.strictEqual(title.textContent, "", "a browser: nothing");
   sandbox.kisiauthongApp = { appInfo: () => Promise.resolve({}) };
   await t.askToUpdate();
   assert.strictEqual(title.textContent, "", "an older app without updatePrompt: nothing");
-  sandbox.kisiauthongApp = { updatePrompt: ask, updates: (lang) => { opened.push(lang); return Promise.resolve(); } };
+  sandbox.kisiauthongApp = app;
   t.state.me = null;
   await t.askToUpdate();
   assert.strictEqual(answers.length, 1, "signed out: the app is not asked, so the answer waits for the signed-in page");
   t.state.me = { username: "demo" };
-  elements.delete("#dialogForm");
+  let d = fresh();
   await t.askToUpdate();
   assert.strictEqual(title.textContent, "Version 0.10.0 is available");
+  assert.strictEqual(title.innerHTML, 'Version <span class="titlever">0.10.0</span> is available', "the version in the body font");
   const html = body.innerHTML;
-  assert.match(html, /<p class="wide muted">This app is version 0\.9\.0\. It checks for updates each time it opens; you can turn this off in App updates\.<\/p>/, "one muted line, like Confirm it's you; says how to stop being asked");
+  assert.match(html, /<p class="wide muted">You have 0\.9\.0\.<\/p>/);
   assert.strictEqual((html.match(/<button/g) || []).length, 1, "one button: Update; ✕ and Esc dismiss, no Cancel");
-  assert.match(html, /<button class="primarybtn big" type="submit">Update<\/button><\/form>$/);
+  assert.match(html, /<button class="primarybtn big" type="submit" id="updGo">Update<\/button><\/form>$/);
+  // Update: installs at once, the button says so meanwhile, the outcome shows in the dialog
+  let release;
+  install = () => new Promise((r) => { release = r; });
   const submit = $el("#dialogForm").listeners.submit;
   assert.strictEqual(submit.length, 1);
+  const going = submit[0]({ preventDefault: () => {} });
+  await settle();
+  assert.deepStrictEqual(calls, [["install", "0.10.0"]], "installs the version it showed, no detour through App updates");
+  assert.strictEqual($el("#updGo").textContent, "Downloading…");
+  assert.strictEqual($el("#updState").hidden, true, "Android: the button alone says it is downloading");
+  release("permission");
+  await going;
+  assert.match($el("#updState").textContent, /Allow KiSiauThong to install apps/);
+  assert.strictEqual($el("#updGo").textContent, "Update", "tap again once allowed");
+  install = () => Promise.reject(new Error("download: timed out"));
   await submit[0]({ preventDefault: () => {} });
-  assert.deepStrictEqual(opened, ["en"], "Update opens App updates in the web UI's language");
+  assert.strictEqual($el("#updErr").hidden, false);
+  assert.strictEqual($el("#updErr").textContent, "The download failed. (timed out)", "the error, in the dialog");
+  assert.strictEqual($el("#updState").hidden, true);
+  install = () => Promise.resolve("started");
+  await submit[0]({ preventDefault: () => {} });
+  assert.strictEqual($el("#updErr").hidden, true, "the next try clears the error");
+  assert.strictEqual($el("#updState").textContent, "Follow Android's prompt to finish installing.");
+  d.listeners.close.forEach((f) => f());
+  assert.ok(!calls.some(([c]) => c === "skip"), "closing after Update does not skip the version");
   title.textContent = "";
   await t.askToUpdate();
   assert.strictEqual(title.textContent, "", "the app answers once per launch; the next page is not asked");
-  // a popup is open: the prompt waits for it to close
-  answers = [{ version: "0.10.0", current: "0.9.0" }];
-  dlg.open = true;
+  // ✕ or Esc without Update: this version is skipped
+  answers = [{ version: "0.11.0", current: "0.9.0", platform: "macos" }];
+  calls.length = 0;
+  d = fresh();
+  d.open = true;
   await t.askToUpdate();
   assert.strictEqual(title.textContent, "", "not over another dialog");
-  dlg.open = false;
+  d.open = false;
   t.setLang("zh-TW");
   t.showUpdatePrompt();
-  assert.strictEqual(title.textContent, "有新版本 0.10.0");
-  assert.match(body.innerHTML, /這個 App 的版本是 0\.9\.0。每次開啟 App 時都會檢查更新，可以在「App 更新」關閉。.*>更新<\/button>/s);
+  assert.strictEqual(title.textContent, "有新版本 0.11.0");
+  assert.strictEqual(title.innerHTML, '有新版本 <span class="titlever">0.11.0</span>');
+  assert.match(body.innerHTML, /<p class="wide muted">目前是 0\.9\.0。<\/p>.*>更新<\/button>/s);
+  d.listeners.close.forEach((f) => f());
+  assert.deepStrictEqual(calls, [["skip", "0.11.0"]], "✕ / Esc: the app remembers the skipped version");
+  // desktop: the app restarts, so the call settles only on an error
+  answers = [{ version: "0.11.0", current: "0.9.0", platform: "windows" }];
+  calls.length = 0;
+  d = fresh();
+  await t.askToUpdate();
+  install = () => Promise.reject(new Error("signature"));
+  const sub = $el("#dialogForm").listeners.submit[0]({ preventDefault: () => {} });
+  assert.strictEqual($el("#updGo").textContent, "下載中…");
+  assert.strictEqual($el("#updState").textContent, "完成後 App 會重新啟動。");
+  await sub;
+  assert.strictEqual($el("#updErr").textContent, "無法驗證下載的檔案，因此沒有安裝。");
+  assert.strictEqual($el("#updGo").textContent, "更新");
   t.setLang("en");
   await settle();
   delete sandbox.kisiauthongApp;

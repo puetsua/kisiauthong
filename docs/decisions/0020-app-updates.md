@@ -3,7 +3,8 @@
 
 Date: 2026-11-19
 Status: accepted (issue #34); desktop updates: ADR 0024; a check when the
-app opens: ADR 0025, which asks once whether to update (issue #178)
+app opens: ADR 0025, which asks once whether to update and can install
+from that prompt (issue #178)
 
 ## Context
 
@@ -52,7 +53,9 @@ check has to ask somewhere else.
       are not in the `bridge` permission set.
     - Install takes no arguments: it uses what the last check found.
     - Saved servers' pages get only `appInfo` (version, platform, whether
-      updates work) and `updates` (open the screen).
+      updates work) and `updates` (open the screen); since #178 (ADR 0025)
+      also the update prompt's commands, which install or skip only the
+      version the launch check found.
   - The rules are plain Rust (`src/update.rs`) with unit tests.
 - **Android does the I/O** (`gen/android/.../UpdatePlugin.kt`).
   - HTTPS uses the system's trust store.
