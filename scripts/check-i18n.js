@@ -20,7 +20,6 @@ function sourceStrings() {
   add(new RegExp(String.raw`\b(?:__|N_)\(\s*` + str, "g"), js);          // __("…"), N_("…")
   add(new RegExp(String.raw`\b[tl]:\s*` + str, "g"), js);                // table header / cell labels
   add(new RegExp(String.raw`\bfield\(\s*` + str, "g"), js);              // field("Label", …)
-  add(new RegExp(String.raw`\[\s*"([A-Z][^"]*)",\s*(?!")`, "g"), js);    // detailTable pairs ["Label", value]
   add(/data-i18n(?:-aria|-title|-placeholder)?="([^"]*)"/g, html);
   return keys;
 }

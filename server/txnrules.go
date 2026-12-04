@@ -386,8 +386,6 @@ func (d *Data) accountInUse(id string) bool {
 	return false
 }
 
-// validateAccount checks kind-specific fields. External accounts have no
-// currency or balance of their own; their transfers take the other side's.
 // legacyAccountIcon maps the account types used before ADR 0005, still
 // accepted as kind, to the icon they now are.
 var legacyAccountIcon = map[string]string{"bank": "bank", "savings": "savings", "cash": "cash", "credit_card": "card",
@@ -404,6 +402,8 @@ func validMemo(m *string) error {
 	return nil
 }
 
+// validateAccount checks kind-specific fields. External accounts have no
+// currency or balance of their own; their transfers take the other side's.
 func validateAccount(a *Account) error {
 	a.Name = strings.TrimSpace(a.Name)
 	if a.Name == "" {

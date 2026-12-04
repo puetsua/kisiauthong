@@ -883,10 +883,6 @@ function bindDetails(root) {
   root.querySelectorAll("[data-edit-alloc]").forEach((b) => b.addEventListener("click", () => openAllocDialog(null, "", b.dataset.editAlloc)));
   root.querySelectorAll("[data-detail-template]").forEach((b) => b.addEventListener("click", () => openTemplateDialog(b.dataset.detailTemplate)));
 }
-// pairs: [English label, HTML value]
-function detailTable(pairs) {
-  return `<table class="detail"><tbody>${pairs.map(([k, v]) => `<tr><td data-label="">${esc(__(k))}</td><td data-label="">${v}</td></tr>`).join("")}</tbody></table>`;
-}
 
 /* ---------- transaction feed ---------- */
 const whenKey = (t) => { const w = txnWhen(t); return w.date + " " + w.time + " " + t.id; };
