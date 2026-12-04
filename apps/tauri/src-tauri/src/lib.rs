@@ -33,6 +33,8 @@ use profiles::{origin_of, Profile, Store};
 
 const WINDOW: &str = "main";
 const BRIDGE_JS: &str = include_str!("bridge.js");
+/// Tells the page in the window that the check at launch is done (bridge.js).
+const UPDATE_EVENT: &str = "window.dispatchEvent(new Event('kisiauthong-update'))";
 
 struct Shell {
     store: Mutex<Store>,
@@ -41,6 +43,12 @@ struct Shell {
     granted: Mutex<HashSet<String>>,
     /// what the last update check found; install only ever uses this
     update: Mutex<Option<updates::Pending>>,
+    /// the newer version the check at launch found, until the web UI takes it
+    /// to ask once whether to update (issue #178, ADR 0025)
+    prompt: Mutex<Option<String>>,
+    /// the version the web UI asked about: its Update may install that one,
+    /// and its ✕ may skip it (issue #178)
+    prompted: Mutex<Option<String>>,
     settings: Mutex<settings::Settings>,
     settings_file: PathBuf,
     /// set when the user opens App updates: the screen's check on load may run
@@ -88,8 +96,20 @@ struct AppInfo {
     /// whether the app can update itself (Android, Windows, macOS; ADR 0020, 0024)
     updates: bool,
     /// a newer version the last check found (at launch or on the App updates
-    /// screen), shown in Settings → About; never a pop-up or badge (ADR 0025)
+    /// screen), shown in Settings → About (ADR 0025)
     available: Option<String>,
+}
+
+/// What the web UI asks about, once, after the check at launch (issue #178).
+#[derive(Serialize)]
+struct UpdatePrompt {
+    /// the newer version, such as 0.10.0
+    version: String,
+    /// this app's version
+    current: String,
+    /// android, macos, windows: Android hands the download to the system
+    /// installer, the desktop apps restart
+    platform: &'static str,
 }
 
 #[derive(Serialize)]
@@ -377,8 +397,9 @@ fn update_settings(webview: Webview, shell: State<'_, Shell>, check_at_launch: b
     Ok(())
 }
 
-/// The check when the app opens (ADR 0025): quiet, the result only kept for
-/// Settings → About and the App updates screen; a failure is forgotten.
+/// The check when the app opens (ADR 0025): the result is kept for Settings →
+/// About and the App updates screen, and a newer version is asked about once
+/// in the web UI (issue #178); a failure is forgotten.
 fn check_at_launch(app: &AppHandle) {
     let shell = app.state::<Shell>();
     if !updates::available(app) || !shell.settings.lock().unwrap().check_updates_at_launch {
@@ -390,10 +411,18 @@ fn check_at_launch(app: &AppHandle) {
         match updates::check(&app, &current).await {
             Ok(pending) => {
                 let shell = app.state::<Shell>();
-                let mut slot = shell.update.lock().unwrap();
-                // a check the user started meanwhile has the last word
-                if slot.is_none() {
+                {
+                    let mut slot = shell.update.lock().unwrap();
+                    // a check the user started meanwhile has the last word
+                    if slot.is_some() {
+                        return;
+                    }
+                    *shell.prompt.lock().unwrap() = pending.as_ref().map(|p| updates::found(p).version);
                     *slot = pending;
+                }
+                // the page shown now asks for it; a page still loading asks once it is signed in
+                if let Some(page) = app.get_webview(CONTENT) {
+                    let _ = page.eval(UPDATE_EVENT);
                 }
             }
             Err(e) => eprintln!("update check at launch failed: {}", e.split(':').next().unwrap_or("")),
@@ -567,6 +596,71 @@ fn app_info(app: AppHandle, webview: Webview, shell: State<'_, Shell>) -> Result
         updates: updates::available(&app),
         available: shell.update.lock().unwrap().as_ref().map(|p| updates::found(p).version),
     })
+}
+
+/// The newer version the check at launch found, once per launch (issue #178):
+/// the web UI asks whether to update. Nothing once the user opened App updates,
+/// or for the version the user closed the prompt on before.
+#[tauri::command]
+fn update_prompt(app: AppHandle, webview: Webview, shell: State<'_, Shell>) -> Result<Option<UpdatePrompt>, String> {
+    require_known(&webview, &shell)?;
+    let asked = shell.update_asked.load(Ordering::SeqCst);
+    let skipped = shell.settings.lock().unwrap().skipped_update.clone();
+    let version = take_prompt(&mut shell.prompt.lock().unwrap(), asked, skipped.as_deref());
+    if let Some(v) = &version {
+        *shell.prompted.lock().unwrap() = Some(v.clone());
+    }
+    Ok(version.map(|version| UpdatePrompt { version, current: app.package_info().version.to_string(), platform: std::env::consts::OS }))
+}
+
+/// Hands out the launch check's version once; the user who opened App updates
+/// meanwhile has seen it there, and a skipped version is not asked about.
+fn take_prompt(slot: &mut Option<String>, asked: bool, skipped: Option<&str>) -> Option<String> {
+    let version = slot.take();
+    if asked || version.as_deref() == skipped {
+        None
+    } else {
+        version
+    }
+}
+
+/// Whether the page names the version it was asked about (issue #178).
+fn is_prompted(prompted: &Option<String>, version: &str) -> bool {
+    prompted.as_deref() == Some(version)
+}
+
+/// Update in the prompt (issue #178): installs what the check at launch found,
+/// as the App updates screen does, only for the version the page was asked
+/// about. What is installed and from where is the shell's; the page passes
+/// only the version it showed. On Windows and macOS this returns only on an
+/// error: the app restarts.
+#[tauri::command]
+async fn update_prompt_install(app: AppHandle, webview: Webview, version: String) -> Result<String, String> {
+    let pending = {
+        let shell = app.state::<Shell>();
+        require_known(&webview, &shell)?;
+        if !is_prompted(&shell.prompted.lock().unwrap(), &version) {
+            return Err("checkFirst".into());
+        }
+        let pending = shell.update.lock().unwrap().clone();
+        pending.filter(|p| updates::found(p).version == version).ok_or("checkFirst")?
+    };
+    updates::install(&app, pending).await
+}
+
+/// ✕ or Esc on the prompt (issue #178): this version is not asked about again;
+/// Settings → About still says it is available.
+#[tauri::command]
+fn update_skip(webview: Webview, shell: State<'_, Shell>, version: String) -> Result<(), String> {
+    require_known(&webview, &shell)?;
+    if !is_prompted(&shell.prompted.lock().unwrap(), &version) {
+        return Err("checkFirst".into());
+    }
+    let mut s = shell.settings.lock().unwrap();
+    let next = settings::Settings { skipped_update: Some(version), ..s.clone() };
+    next.save(&shell.settings_file).map_err(|e| format!("Could not write {}: {e}", shell.settings_file.display()))?;
+    *s = next;
+    Ok(())
 }
 
 /// Opens the bundled screen's App updates page; Back returns to Settings → About
@@ -1143,6 +1237,9 @@ pub fn run() {
             update_install,
             update_settings,
             app_info,
+            update_prompt,
+            update_prompt_install,
+            update_skip,
             open_updates,
             returned,
             servers,
@@ -1163,6 +1260,8 @@ pub fn run() {
                 file,
                 granted: Mutex::new(HashSet::new()),
                 update: Mutex::new(None),
+                prompt: Mutex::new(None),
+                prompted: Mutex::new(None),
                 settings: Mutex::new(settings),
                 settings_file,
                 update_asked: AtomicBool::new(false),
@@ -1316,6 +1415,31 @@ mod tests {
         asked.store(true, Ordering::SeqCst);
         assert!(may_check(&asked, false));
         assert!(!may_check(&asked, true), "a tap uses up the opening too");
+    }
+
+    #[test]
+    fn the_launch_check_is_asked_about_once() {
+        // issue #178: the web UI asks whether to update once per launch
+        let mut slot = None;
+        assert_eq!(take_prompt(&mut slot, false, None), None, "nothing found, or the check is still running");
+        slot = Some("0.10.0".to_string());
+        assert_eq!(take_prompt(&mut slot, false, None).as_deref(), Some("0.10.0"));
+        assert_eq!(take_prompt(&mut slot, false, None), None, "the next page (another server, a reload) is not asked again");
+        slot = Some("0.10.0".to_string());
+        assert_eq!(take_prompt(&mut slot, true, None), None, "the user opened App updates meanwhile: nothing to ask");
+        assert_eq!(slot, None, "and it stays used up");
+        slot = Some("0.10.0".to_string());
+        assert_eq!(take_prompt(&mut slot, false, Some("0.10.0")), None, "closed on this version before: skipped");
+        slot = Some("0.11.0".to_string());
+        assert_eq!(take_prompt(&mut slot, false, Some("0.10.0")).as_deref(), Some("0.11.0"), "a newer one is asked about");
+    }
+
+    #[test]
+    fn the_prompt_installs_or_skips_only_the_version_it_showed() {
+        let prompted = Some("0.10.0".to_string());
+        assert!(is_prompted(&prompted, "0.10.0"));
+        assert!(!is_prompted(&prompted, "0.11.0"), "another version than the one asked about");
+        assert!(!is_prompted(&None, "0.10.0"), "nothing was asked: the page cannot install or skip");
     }
 
     /// The JavaScript string literal in a script, read back.

@@ -48,7 +48,7 @@ sandbox.window = sandbox;
 vm.createContext(sandbox);
 vm.runInContext(read("i18n.js"), sandbox, { filename: "i18n.js" });
 vm.runInContext(read("theme.js"), sandbox, { filename: "theme.js" });
-vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, pickEditColours, copyOtherSet, applyThemeJSON, saveThemeDraft, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML, dashGrid, screenDashboard, screenCashFlow, cashFlowBody, errMsg, byNewest, whenKey, txnWhen, txnDay, deviceTZ, scheduleText, scheduleSpan, AUTH_ERR_L, AUTH_LIMITS, toMinor, minorOr0, decimal, allocRow };", sandbox, { filename: "app.js" });
+vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, askToUpdate, showUpdatePrompt, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, pickEditColours, copyOtherSet, applyThemeJSON, saveThemeDraft, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML, dashGrid, screenDashboard, screenCashFlow, cashFlowBody, errMsg, byNewest, whenKey, txnWhen, txnDay, deviceTZ, scheduleText, scheduleSpan, AUTH_ERR_L, AUTH_LIMITS, toMinor, minorOr0, decimal, allocRow };", sandbox, { filename: "app.js" });
 const t = sandbox.__t;
 
 // made-up data: today is 2026-11-18; one own account with a reserve, two scheduled rows out and one in
@@ -3123,4 +3123,99 @@ test("reserve allocation rows (#188): the icon takes the reserve colour (--ico-r
   assert.match(takeOut, /class="ficon t-release"/);
   assert.doesNotMatch(putIn + takeOut, /t-transfer/);
 });
+later.push(["app update prompt (issue #178): asked once; Update installs in the dialog; ✕ skips the version", async () => {
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  const dlg = $el("#dialog"), title = $el("#dialogTitle"), body = $el("#dialogBody");
+  dlg.open = false; $el("#subDialog").open = false; $el("#drawer").hidden = true;
+  title.textContent = ""; body.innerHTML = "";
+  // fresh elements for one dialog: what app.js adds to them is that dialog's own
+  const fresh = () => { for (const k of ["#dialog", "#dialogForm", "#updGo", "#updState", "#updErr"]) elements.delete(k); const d = $el("#dialog"); d.open = false; return d; };
+  let answers = [{ version: "0.10.0", current: "0.9.0", platform: "android" }];
+  const calls = [];
+  let install = () => Promise.resolve("started");
+  const app = {
+    updatePrompt: () => Promise.resolve(answers.shift() || null),
+    installUpdate: (v) => { calls.push(["install", v]); return install(); },
+    skipUpdate: (v) => { calls.push(["skip", v]); return Promise.resolve(); },
+    updates: () => { calls.push(["screen"]); return Promise.resolve(); },
+  };
+  t.state.me = { username: "demo" };
+  await t.askToUpdate();
+  assert.strictEqual(title.textContent, "", "a browser: nothing");
+  sandbox.kisiauthongApp = { appInfo: () => Promise.resolve({}) };
+  await t.askToUpdate();
+  assert.strictEqual(title.textContent, "", "an older app without updatePrompt: nothing");
+  sandbox.kisiauthongApp = app;
+  t.state.me = null;
+  await t.askToUpdate();
+  assert.strictEqual(answers.length, 1, "signed out: the app is not asked, so the answer waits for the signed-in page");
+  t.state.me = { username: "demo" };
+  let d = fresh();
+  await t.askToUpdate();
+  assert.strictEqual(title.textContent, "Version 0.10.0 is available");
+  assert.strictEqual(title.innerHTML, 'Version <span class="titlever">0.10.0</span> is available', "the version in the body font");
+  const html = body.innerHTML;
+  assert.match(html, /<p class="wide muted">You have 0\.9\.0\.<\/p>/);
+  assert.strictEqual((html.match(/<button/g) || []).length, 1, "one button: Update; ✕ and Esc dismiss, no Cancel");
+  assert.match(html, /<button class="primarybtn big" type="submit" id="updGo">Update<\/button><\/form>$/);
+  // Update: installs at once, the button says so meanwhile, the outcome shows in the dialog
+  let release;
+  install = () => new Promise((r) => { release = r; });
+  const submit = $el("#dialogForm").listeners.submit;
+  assert.strictEqual(submit.length, 1);
+  const going = submit[0]({ preventDefault: () => {} });
+  await settle();
+  assert.deepStrictEqual(calls, [["install", "0.10.0"]], "installs the version it showed, no detour through App updates");
+  assert.strictEqual($el("#updGo").textContent, "Downloading…");
+  assert.strictEqual($el("#updState").hidden, true, "Android: the button alone says it is downloading");
+  release("permission");
+  await going;
+  assert.match($el("#updState").textContent, /Allow KiSiauThong to install apps/);
+  assert.strictEqual($el("#updGo").textContent, "Update", "tap again once allowed");
+  install = () => Promise.reject(new Error("download: timed out"));
+  await submit[0]({ preventDefault: () => {} });
+  assert.strictEqual($el("#updErr").hidden, false);
+  assert.strictEqual($el("#updErr").textContent, "The download failed. (timed out)", "the error, in the dialog");
+  assert.strictEqual($el("#updState").hidden, true);
+  install = () => Promise.resolve("started");
+  await submit[0]({ preventDefault: () => {} });
+  assert.strictEqual($el("#updErr").hidden, true, "the next try clears the error");
+  assert.strictEqual($el("#updState").textContent, "Follow Android's prompt to finish installing.");
+  d.listeners.close.forEach((f) => f());
+  assert.ok(!calls.some(([c]) => c === "skip"), "closing after Update does not skip the version");
+  title.textContent = "";
+  await t.askToUpdate();
+  assert.strictEqual(title.textContent, "", "the app answers once per launch; the next page is not asked");
+  // ✕ or Esc without Update: this version is skipped
+  answers = [{ version: "0.11.0", current: "0.9.0", platform: "macos" }];
+  calls.length = 0;
+  d = fresh();
+  d.open = true;
+  await t.askToUpdate();
+  assert.strictEqual(title.textContent, "", "not over another dialog");
+  d.open = false;
+  t.setLang("zh-TW");
+  t.showUpdatePrompt();
+  assert.strictEqual(title.textContent, "有新版本 0.11.0");
+  assert.strictEqual(title.innerHTML, '有新版本 <span class="titlever">0.11.0</span>');
+  assert.match(body.innerHTML, /<p class="wide muted">目前是 0\.9\.0。<\/p>.*>更新<\/button>/s);
+  d.listeners.close.forEach((f) => f());
+  assert.deepStrictEqual(calls, [["skip", "0.11.0"]], "✕ / Esc: the app remembers the skipped version");
+  // desktop: the app restarts, so the call settles only on an error
+  answers = [{ version: "0.11.0", current: "0.9.0", platform: "windows" }];
+  calls.length = 0;
+  d = fresh();
+  await t.askToUpdate();
+  install = () => Promise.reject(new Error("signature"));
+  const sub = $el("#dialogForm").listeners.submit[0]({ preventDefault: () => {} });
+  assert.strictEqual($el("#updGo").textContent, "下載中…");
+  assert.strictEqual($el("#updState").textContent, "完成後 App 會重新啟動。");
+  await sub;
+  assert.strictEqual($el("#updErr").textContent, "無法驗證下載的檔案，因此沒有安裝。");
+  assert.strictEqual($el("#updGo").textContent, "更新");
+  t.setLang("en");
+  await settle();
+  delete sandbox.kisiauthongApp;
+  t.state.me = null;
+}]);
 require("./run-tests.js")(later, n);

@@ -96,18 +96,24 @@ apps/tauri/
    `latest.json`, and *Update and restart* installs the package only when its
    signature matches the updater key built into the app. iOS updates come
    from the App Store.
-   Each time the app opens it also checks once, quietly
+   Each time the app opens it also checks once
    ([ADR 0025](../../docs/decisions/0025-update-check-at-launch.md)): a newer
-   version shows up only in Settings → About. The switch *Check for updates
-   when the app opens* on the App updates screen turns this off; it is kept in
-   `settings.json` next to `servers.json`.
+   version shows up in Settings → About, and the web UI asks once, after
+   signing in, whether to update (issue #178). Its *Update* installs at once,
+   as *Download and install* / *Update and restart* do, with progress and
+   errors in the dialog; ✕ or Esc skip that version (`skippedUpdate` in
+   `settings.json`) until a newer one comes. The switch *Check for updates
+   when the app opens* on the App updates screen turns the check, and so the
+   question, off; it is kept in `settings.json` next to `servers.json`.
 
 The bridge is reachable only from the bundled screen and from saved server
 origins: Tauri rejects app commands from remote pages unless a capability
 grants them, and the app adds one per saved origin at run time with only the
 `bridge` set (list, switch, remove, open the add/edit screen, open a link
 outside, ask a yes/no question in a native dialog, read the app's version,
-open the App updates screen). Checking for and installing an update is only
+learn once whether the check at launch found a newer version and install or
+skip that version, open the App updates screen). Checking for an update, and
+installing anything but the version the update prompt showed, is only
 allowed from the bundled screen. The commands check the calling page's origin
 again; a removed server's capability stays until the app restarts, because
 Tauri cannot take a run-time capability back.

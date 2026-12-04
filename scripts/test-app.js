@@ -465,7 +465,7 @@ test("the screen's colour tokens are web/style.css's Default theme, light and da
 test("the bridge script is plain, valid JavaScript", () => {
   const src = fs.readFileSync(path.join(root, "apps", "tauri", "src-tauri", "src", "bridge.js"), "utf8");
   new Function(src); // throws on a syntax error
-  for (const cmd of ["returned", "servers", "use_server", "remove_server", "open_server_form", "open_external", "confirm", "app_info", "open_updates"]) {
+  for (const cmd of ["returned", "servers", "use_server", "remove_server", "open_server_form", "open_external", "confirm", "app_info", "update_prompt", "update_prompt_install", "update_skip", "open_updates"]) {
     assert.ok(src.includes(`"${cmd}"`), cmd);
     assert.ok(fs.readFileSync(path.join(root, "apps", "tauri", "src-tauri", "permissions", "app.toml"), "utf8").includes(`allow-${cmd.replace(/_/g, "-")}`), `bridge permission for ${cmd}`);
   }
@@ -515,6 +515,35 @@ test("the bridge shows the page the app names after going back from the server s
   for (const persisted of [false, true]) {
     assert.deepStrictEqual(await show(settings, persisted, about), ["returned", "replace " + about], "App updates → Back: About, in the same entry");
   }
+});
+
+test("update prompt (issue #178): the bridge asks once, installs or skips only the version shown; the app's event is the web UI's", async () => {
+  const tauri = path.join(root, "apps", "tauri", "src-tauri");
+  const src = fs.readFileSync(path.join(tauri, "src", "bridge.js"), "utf8");
+  const lib = fs.readFileSync(path.join(tauri, "src", "lib.rs"), "utf8");
+  const calls = [];
+  const win = { __TAURI_INTERNALS__: { invoke: (cmd, args) => { calls.push([cmd, args]); return Promise.resolve(null); } }, addEventListener: () => {} };
+  win.top = win;
+  new Function("window", "document", "location", src)(win, { addEventListener: () => {} }, { href: "https://books.example.org/" });
+  assert.strictEqual(win.kisiauthongApp.version, 3);
+  assert.strictEqual(await win.kisiauthongApp.updatePrompt(), null);
+  assert.deepStrictEqual(calls.pop(), ["update_prompt", {}]);
+  await win.kisiauthongApp.installUpdate("0.10.0");
+  assert.deepStrictEqual(calls.pop(), ["update_prompt_install", { version: "0.10.0" }], "the page names only the version; the shell picks what to install");
+  await win.kisiauthongApp.skipUpdate("0.10.0");
+  assert.deepStrictEqual(calls.pop(), ["update_skip", { version: "0.10.0" }]);
+  const cmd = (name) => lib.slice(lib.indexOf(`fn ${name}(`), lib.indexOf("\n}\n", lib.indexOf(`fn ${name}(`)));
+  for (const name of ["update_prompt_install", "update_skip"])
+    assert.ok(/require_known/.test(cmd(name)) && /is_prompted\(/.test(cmd(name)), `${name}: saved servers only, and only the version the prompt showed`);
+  assert.ok(/updates::found\(p\)\.version == version/.test(cmd("update_prompt_install")), "and only when the pending update is that version");
+  assert.ok(/skipped_update/.test(cmd("update_prompt")), "a skipped version is not asked about");
+  const ev = lib.match(/const UPDATE_EVENT: &str = "window\.dispatchEvent\(new Event\('([\w-]+)'\)\)";/);
+  assert.ok(ev, "the app tells the page when its check at launch is done");
+  assert.ok(src.includes(`"${ev[1]}"`), "bridge.js documents the event");
+  assert.ok(fs.readFileSync(path.join(root, "web", "app.js"), "utf8").includes(`window.addEventListener("${ev[1]}", askToUpdate)`), "the web UI listens for it");
+  const launch = lib.slice(lib.indexOf("fn check_at_launch("), lib.indexOf("fn probe("));
+  assert.ok(/check_updates_at_launch/.test(launch), "only when Check for updates when the app opens is on");
+  assert.ok(!/updates::install/.test(launch), "nothing installs without a tap");
 });
 
 test("app updates: only the bundled screen may check and install (ADR 0020)", () => {

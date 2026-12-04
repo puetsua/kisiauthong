@@ -2258,9 +2258,9 @@ async function drawAppServers() {
   }));
 }
 // Settings → About → App: the app's own version, and where it can update itself a way to do so
-// (ADR 0020, 0024). When the app's check at launch found a newer version it says so here, and
-// only here: no pop-up, badge or banner (ADR 0025). Older apps have no appInfo, and in a
-// browser there is no app, so nothing shows.
+// (ADR 0020, 0024). When the app's check at launch found a newer version it says so here (ADR 0025),
+// and asks once whether to update (askToUpdate, issue #178); no badge or banner. Older apps have no
+// appInfo, and in a browser there is no app, so nothing shows.
 async function drawAppAbout() {
   const shell = appShell(), slot = $("#appAbout");
   if (!slot || !shell || typeof shell.appInfo !== "function") return;
@@ -2272,6 +2272,77 @@ async function drawAppAbout() {
   slot.outerHTML = `<div class="srow"><span class="sl">${esc(__("App"))}</span><div class="sc"><div class="verline"><span class="vertext">${esc(info.version)}</span>${avail}${btn}</div></div></div>`;
   if ($("#appUpdates")) $("#appUpdates").addEventListener("click", () => shell.updates(LANG).catch((e) => msg(String((e && e.message) || e), "error")));
 }
+// The app's check at launch found a newer version (issue #178, ADR 0025): ask once whether to update,
+// in the dialog, once signed in and no other popup is open. Update installs it at once, as the App
+// updates screen does: Android downloads it and hands it to the system installer, Windows and macOS
+// install it and restart. The button says it is downloading; the outcome or an error shows in the
+// dialog. ✕ or Esc skip this version: the app keeps it in its settings and asks again only for a newer
+// one (Settings → About still says it is available). The app hands the version out once per launch,
+// so another server or a reload does not ask again, and fires "kisiauthong-update" when its check is
+// done, for a page that asked before. Older apps have no updatePrompt, and in a browser there is no app.
+const popupOpen = () => $("#dialog").open || $("#subDialog").open || !$("#drawer").hidden;
+let updAsk = null; // what the app answered, until the dialog can open
+async function askToUpdate() {
+  const shell = appShell();
+  if (updAsk || !state.me || !shell || typeof shell.updatePrompt !== "function") return;
+  let p = null;
+  try { p = await shell.updatePrompt(); } catch (e) { /* not a saved server's page */ }
+  if (!p || !p.version || updAsk) return;
+  updAsk = p;
+  showUpdatePrompt();
+}
+// the app's install errors are "code" or "code: detail" (apps/tauri/src-tauri/src/lib.rs, update.rs)
+const UPD_ERR = {
+  unreachable: N_("Could not reach GitHub. Check that this device is online."),
+  checksum: N_("The download could not be verified, so it was not installed."),
+  signature: N_("The download could not be verified, so it was not installed."),
+  download: N_("The download failed. ({detail})"),
+  installer: N_("Android could not open its installer. ({detail})"),
+  checkFirst: N_("This update is no longer available. Check for updates in Settings → About."),
+};
+function updError(e) {
+  const raw = String((e && e.message) || e), m = raw.match(/^(\w+)(?::\s*([\s\S]*))?$/);
+  return m && UPD_ERR[m[1]] ? __(UPD_ERR[m[1]], { detail: m[2] || "" }) : __("Could not install the update. ({detail})", { detail: raw });
+}
+function showUpdatePrompt() {
+  if (!updAsk) return;
+  if (!state.me || popupOpen()) { setTimeout(showUpdatePrompt, 2000); return; }
+  const p = updAsk, dlg = $("#dialog"), shell = appShell(), android = p.platform === "android";
+  updAsk = null;
+  openDialog(__("Version {version} is available", { version: p.version }), `<form id="dialogForm">
+    <p class="wide muted">${esc(__("You have {version}.", { version: p.current }))}</p>
+    <p class="wide muted" id="updState" aria-live="polite" hidden></p>
+    <p class="wide autherr" id="updErr" role="alert" hidden></p>
+    <button class="primarybtn big" type="submit" id="updGo">${esc(__("Update"))}</button></form>`);
+  // the version alone in the body font (.titlever): Georgia's old-style 0 looks like an o
+  $("#dialogTitle").innerHTML = esc(__("Version {version} is available", { version: "\u0001" })).replace("\u0001", `<span class="titlever">${esc(p.version)}</span>`);
+  dlg.classList.add("updatedlg");
+  let tapped = false; // closed without Update: skip this version
+  dlg.addEventListener("close", () => {
+    dlg.classList.remove("updatedlg");
+    if (!tapped && typeof shell.skipUpdate === "function") shell.skipUpdate(p.version).catch(() => {});
+  }, { once: true });
+  const go = $("#updGo"), st = $("#updState"), err = $("#updErr");
+  const say = (text) => { st.textContent = text; st.hidden = !text; };
+  onSubmit($("#dialogForm"), async () => {
+    tapped = true;
+    err.hidden = true;
+    say(android ? "" : __("The app restarts when it is done."));
+    go.textContent = __("Downloading…");
+    try {
+      // on Windows and macOS this settles only on an error: the app restarts
+      const status = await shell.installUpdate(p.version);
+      say(status === "permission" ? __("Allow KiSiauThong to install apps on the screen Android opened, then come back and tap Update.") : __("Follow Android's prompt to finish installing."));
+    } catch (x) {
+      say("");
+      err.textContent = updError(x);
+      err.hidden = false;
+    }
+    // still a button afterwards: each download is a new file, so trying again is safe
+    go.textContent = __("Update");
+  });
+}
+window.addEventListener("kisiauthong-update", askToUpdate);
 const setIcon = (k) => `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="${SET_ICON[k]}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 // Settings → Appearance (issue #85, ADR 0027): theme cards, each drawn in its own theme, custom themes,
 // the light/dark mode and theme sync. The choice and the custom themes are kept on this device
@@ -3708,6 +3779,7 @@ async function boot() {
     renderUserBtn();
     await load();
     liveStart();
+    askToUpdate();
   } catch (e) { msg(__("Failed to load: {message}", { message: e.message }), "error"); }
 }
 // Inside the app only (ADR 0019): the foot of every signed-out step names the server this sign-in
