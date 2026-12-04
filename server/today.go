@@ -21,7 +21,7 @@ func todayZone(userTZ string) *time.Location {
 		if tz == "" || tz == "Local" {
 			continue
 		}
-		if loc, err := time.LoadLocation(tz); err == nil {
+		if loc, err := loadZone(tz); err == nil {
 			return loc
 		}
 	}
