@@ -885,7 +885,7 @@ function bindDetails(root) {
 }
 
 /* ---------- transaction feed ---------- */
-const whenKey = (t) => { const w = txnWhen(t); return w.date + " " + w.time + " " + t.id; };
+const whenKey = (t) => whenOf(t).key;
 const byNewest = (a, b) => whenKey(b).localeCompare(whenKey(a));
 // stroke icons (24px grid): money out, money in, between accounts, into / out of a reserve
 const ICON_PATH = { expense: "M7 17 17 7M9 7h8v8", income: "M17 7 7 17M15 17H7V9", transfer: "M4 8h15l-3-3M20 16H5l3 3", allocate: "M4 13v6h16v-6M12 4v10M8 10l4 4 4-4", release: "M4 13v6h16v-6M12 14V4M8 8l4-4 4 4" };
@@ -905,7 +905,17 @@ const amountCls = (t) => { const k = flow(t); return k === "income" ? "in" : k =
 // Time zones (ADR 0006). A timed transaction has an instant (t.at, UTC); it is shown and grouped in the
 // display zone: the one chosen in Settings, or this device's when set to Auto (follows you when travelling).
 // Date-only transactions stay on their date in every zone.
-const deviceTZ = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch (e) { return "UTC"; } };
+// Building an Intl.DateTimeFormat to read the zone is slow, and a long list asks for it once per row, so the
+// zone is read at most once a second: Auto still follows a device moved to another zone (issue #196).
+let devTZ = { zone: "", at: 0 };
+function deviceTZ() {
+  const now = Date.now();
+  if (devTZ.zone && now >= devTZ.at && now - devTZ.at < 1000) return devTZ.zone;
+  let zone = "UTC";
+  try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch (e) { /* UTC */ }
+  devTZ = { zone, at: now };
+  return zone;
+}
 const displayTZ = () => (state.general && state.general.timeZone) || deviceTZ();
 const zoneFmts = {};
 // zoneParts(date, tz) -> { date: "YYYY-MM-DD", time: "HH:MM" } as a clock in tz shows it
@@ -914,7 +924,21 @@ function zoneParts(when, tz) {
   const p = Object.fromEntries(f.formatToParts(when).map((x) => [x.type, x.value]));
   return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
 }
-const txnWhen = (t) => (t.at ? zoneParts(new Date(t.at), displayTZ()) : { date: t.date, time: "" });
+// A transaction's date and time in the display zone, with its newest-first sort key, worked out once per
+// transaction and zone: sorting thousands of rows asks for them twice per comparison (issue #196). The
+// entry is redone when the zone or the transaction's own date, instant or id differ; a fetch brings new objects.
+const whenMemo = new WeakMap();
+function whenOf(t) {
+  const tz = t.at ? displayTZ() : "";
+  let m = whenMemo.get(t);
+  if (!m || m.tz !== tz || m.at !== t.at || m.date !== t.date || m.id !== t.id) {
+    const w = t.at ? zoneParts(new Date(t.at), tz) : { date: t.date, time: "" };
+    m = { tz, at: t.at, date: t.date, id: t.id, w, key: w.date + " " + w.time + " " + t.id };
+    whenMemo.set(t, m);
+  }
+  return m;
+}
+const txnWhen = (t) => ({ ...whenOf(t).w });
 const txnDay = (t) => txnWhen(t).date;
 // "14:05" in the viewer's locale and display zone; the tooltip gives the local time where it happened
 function txnClock(t) {

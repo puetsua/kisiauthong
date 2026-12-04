@@ -48,7 +48,7 @@ sandbox.window = sandbox;
 vm.createContext(sandbox);
 vm.runInContext(read("i18n.js"), sandbox, { filename: "i18n.js" });
 vm.runInContext(read("theme.js"), sandbox, { filename: "theme.js" });
-vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, pickEditColours, copyOtherSet, applyThemeJSON, saveThemeDraft, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML, dashGrid, screenDashboard, screenCashFlow, cashFlowBody, errMsg };", sandbox, { filename: "app.js" });
+vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, pickEditColours, copyOtherSet, applyThemeJSON, saveThemeDraft, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML, dashGrid, screenDashboard, screenCashFlow, cashFlowBody, errMsg, byNewest, whenKey, txnWhen, txnDay, deviceTZ };", sandbox, { filename: "app.js" });
 const t = sandbox.__t;
 
 // made-up data: today is 2026-11-18; one own account with a reserve, two scheduled rows out and one in
@@ -1166,6 +1166,51 @@ test("Settings → About rows per build", () => {
   assert.match(aboutRows(builds.nightly), /<row>版本\|.*每日自動建置的測試版（nightly）.*<row>建置時間\|.*<row>提交\|.*>複製</);
   t.setLang("en");
   t.state.general = null;
+});
+// newest first (issue #196): a row's display-zone date and time are worked out once, and follow the zone
+test("newest first: sort keys follow the display zone and a transaction changed in place", () => {
+  const timed = { id: "s1", date: "2026-11-19", time: "07:30", tz: "Asia/Taipei", at: "2026-11-18T23:30:00Z" };
+  const dayOnly = { id: "s2", date: "2026-11-19" }, earlier = { id: "s3", date: "2026-11-18" };
+  const order = () => [earlier, timed, dayOnly].sort(t.byNewest).map((x) => x.id).join(",");
+  t.state.general = { timeZone: "Asia/Taipei" };
+  assert.strictEqual(t.txnDay(timed), "2026-11-19");
+  assert.strictEqual(order(), "s1,s2,s3", "07:30 on the 19th, then the 19th without a time");
+  t.state.general = { timeZone: "America/Los_Angeles" };
+  assert.strictEqual(t.txnDay(timed), "2026-11-18", "another display zone, another day");
+  assert.strictEqual(order(), "s2,s1,s3", "15:30 on the 18th now");
+  const w = t.txnWhen(timed);
+  w.date = "changed";
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(t.txnWhen(timed))), { date: "2026-11-18", time: "15:30" }, "a caller's copy, not the kept one");
+  timed.at = "2026-11-19T10:00:00Z"; // edited in place: the kept key is redone
+  assert.strictEqual(t.whenKey(timed), "2026-11-19 02:00 s1");
+  dayOnly.date = "2026-11-17";
+  assert.strictEqual(t.whenKey(dayOnly), "2026-11-17  s2");
+  t.state.general = null;
+});
+test("newest first: each row is formatted once, and the device zone read once, however long the list", () => {
+  const RealDTF = Intl.DateTimeFormat, realParts = RealDTF.prototype.formatToParts;
+  let zoneReads = 0, formats = 0;
+  function DTF(...a) { if (!a.length) zoneReads++; return new RealDTF(...a); }
+  DTF.prototype = RealDTF.prototype;
+  DTF.supportedLocalesOf = RealDTF.supportedLocalesOf;
+  sandbox.Intl = Object.assign(Object.create(Intl), { DateTimeFormat: DTF });
+  RealDTF.prototype.formatToParts = function (...a) { formats++; return realParts.apply(this, a); };
+  try {
+    vm.runInContext('devTZ = { zone: "", at: 0 }', sandbox); // Auto: the device's zone, not read yet
+    t.state.general = null;
+    const base = Date.parse("2026-01-01T00:00:00Z");
+    const rows = Array.from({ length: 2000 }, (_, i) => ({ id: "r" + i, date: "2026-01-01", time: "08:00", tz: "Asia/Taipei", at: new Date(base + ((i * 7919) % 2000) * 3600000).toISOString() }));
+    const sorted = [...rows].sort(t.byNewest);
+    assert.strictEqual(formats, 2000, "one format per row, not one per comparison");
+    assert.ok(zoneReads <= 1, `the device zone was read ${zoneReads} times`);
+    for (let i = 1; i < sorted.length; i++) assert.ok(sorted[i - 1].at >= sorted[i].at, "newest first");
+    [...rows].sort(t.byNewest);
+    assert.strictEqual(formats, 2000, "sorting again reuses the keys");
+  } finally {
+    sandbox.Intl = Intl;
+    RealDTF.prototype.formatToParts = realParts;
+    vm.runInContext('devTZ = { zone: "", at: 0 }', sandbox);
+  }
 });
 test("Settings → Servers: only inside the app, above About", () => {
   const settings = () => { const v = { innerHTML: "", querySelectorAll: listStub }; t.screenSettings(v); return v.innerHTML; };
