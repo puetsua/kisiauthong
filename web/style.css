@@ -61,7 +61,6 @@ body{margin:0;font-family:"Segoe UI",system-ui,"Microsoft JhengHei","PingFang TC
 .setrow{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
 .setrow label{display:flex;flex-direction:column;font-size:.86rem;color:var(--muted);gap:4px}
 .setrow select{padding:8px;border:1px solid var(--fieldline);border-radius:6px;font-size:1rem;background:var(--field);color:var(--ink);max-width:100%}
-.setlabel{font-size:.86rem;color:var(--muted);margin-top:14px}
 .curchips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
 .chip.cur{display:inline-flex;align-items:center;gap:2px;font-size:.9rem;color:var(--ink);padding:3px 4px 3px 10px}
 .chip.cur button{border:0;background:none;cursor:pointer;color:var(--muted);font-size:1.05rem;line-height:1;padding:2px 6px;border-radius:50%}
@@ -70,7 +69,6 @@ body{margin:0;font-family:"Segoe UI",system-ui,"Microsoft JhengHei","PingFang TC
 .chip.cur:has(button:disabled){padding-right:10px}
 .chip.cur.def{border-color:var(--accent);background:var(--accentsoft);color:var(--accent);font-weight:700}
 a.smallbtn{text-decoration:none;display:inline-block}
-.about-name{font-family:Georgia,"Noto Serif TC",serif;font-size:1.3rem;margin:0 0 8px}
 .panel a{color:var(--accent)}
 .content{flex:1;min-width:0}
 .topbar{display:flex;align-items:center;gap:14px;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--surface);position:sticky;top:0;z-index:3}
@@ -98,7 +96,6 @@ a.smallbtn{text-decoration:none;display:inline-block}
 .balsplit{list-style:none;margin:10px 0 0;padding:10px 0 0;border-top:1px solid var(--rule);display:grid;gap:4px;font-size:.9rem}
 .balsplit li{display:flex;justify-content:space-between;gap:10px}.balsplit li span:last-child{white-space:nowrap}
 .balsplit .free{font-weight:700;color:var(--accent)}.card b{font-family:Georgia,serif;font-size:1.5rem;color:var(--accent);display:block;margin:2px 0}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px}
 .dashhead{display:flex;justify-content:flex-end;margin-bottom:14px}
 .dashgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
 .dashgrid>.dw{grid-column:1/-1;margin:0;min-width:0}
@@ -186,7 +183,6 @@ tr.unconfirmed td{background:var(--plannedbg)}
 .smallbtn.danger{color:var(--red);border-color:var(--red)}
 .smallbtn:disabled{opacity:.35;cursor:default}
 .filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}.fmore{display:contents}.ftoggle{display:none}.filters input,.filters select{padding:8px;border:1px solid var(--fieldline);border-radius:6px;background:var(--field)}
-.datehead{font-family:Georgia,serif;font-weight:700;margin:18px 0 4px}
 .empty{border:1px dashed var(--line);border-radius:10px;padding:26px;text-align:center;color:var(--muted);background:var(--surface)}
 .backdrop{position:fixed;inset:0;background:var(--scrim);z-index:8}
 /* the transaction editor: a panel in the middle of the screen, as wide as the page's content */
@@ -255,7 +251,6 @@ dialog{background:var(--surface);color:var(--ink);border:1px solid var(--line);b
 dialog::backdrop{background:var(--scrim)}
 .dialoghead{display:flex;justify-content:space-between;align-items:center}.dialoghead h2{font-family:Georgia,serif;margin:0}
 dialog label{display:block;font-size:.86rem;color:var(--muted);margin-top:12px}
-dialog table.detail td:first-child{width:38%;color:var(--muted)}
 @media (min-width:801px){
   #dialogForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px;align-items:end}
   #dialogForm>.wide,#dialogForm>.big,#dialogForm>.formnote{grid-column:1/-1}
@@ -403,7 +398,6 @@ dialog textarea{width:100%;padding:10px;border:1px solid var(--fieldline);border
   .view{padding:16px 14px 110px}.toast{bottom:88px}
   .fab{right:16px;bottom:16px;width:56px;height:56px}
   .topbar{padding:12px 14px}.topbar h1{font-size:1.2rem}
-  .grid2{grid-template-columns:1fr}
   .dashgrid>.dw.half{grid-column:1/-1}
   .dasheditor{grid-template-columns:minmax(0,1fr);gap:10px}.tilebar .iconbtn,.colpick .iconbtn{min-width:40px;min-height:40px}
   /* customizing on phones (issue #40): each tile is only its bar (name, a line with width and rows,
@@ -445,9 +439,9 @@ html[data-width="full"] .drawer{width:calc(100vw - 24px)}
 @media (min-width:801px){
   #txnForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px;align-items:start}
   #txnForm>*{grid-column:1/-1}
-  #txnForm>#fFromWrap,#txnForm>#fToWrap,#txnForm>#fAmtWrap,#txnForm>.daterow,#txnForm>#fTzWrap,#txnForm>#fTagWrap,#txnForm>#fAmtNote{grid-column:auto}
-  #fFromWrap{order:2}#fToWrap{order:3}#fToNone{order:4}#fAmtWrap{order:5}#fAmtNote{order:6}
-  #txnForm>.daterow{order:7}#fTzWrap{order:8}#fTagWrap{order:3}#fAmtNote{align-self:end;margin-bottom:12px}#fCatsWrap{order:11}#fMemoWrap{order:12}#txnForm>.saverow{order:13}
+  #txnForm>#fFromWrap,#txnForm>#fToWrap,#txnForm>#fAmtWrap,#txnForm>.daterow,#txnForm>#fTzWrap{grid-column:auto}
+  #fFromWrap{order:2}#fToWrap{order:3}#fToNone{order:4}#fAmtWrap{order:5}
+  #txnForm>.daterow{order:7}#fTzWrap{order:8}#fCatsWrap{order:11}#fMemoWrap{order:12}#txnForm>.saverow{order:13}
   #fPlannedNote,#fSchedNote{order:-1}#typeSeg{order:0}#fQuick{order:1}#fTitleWrap{order:1}
   .saverow{justify-content:flex-end}.saverow .primarybtn.big{flex:0 1 320px}
 }

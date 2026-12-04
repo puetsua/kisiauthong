@@ -848,15 +848,6 @@ func (b *Book) startBook(withSample bool) error {
 	return b.reload()
 }
 
-func (d *Data) hasOwnAccounts() bool {
-	for _, a := range d.Accounts {
-		if !a.IsExternal() {
-			return true
-		}
-	}
-	return false
-}
-
 func b2i(b bool) int {
 	if b {
 		return 1

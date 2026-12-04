@@ -142,7 +142,7 @@ Check every UI change at 390×844 and 360 wide as well as on desktop.
 - `.view` has 16px 14px padding; its bottom padding clears the tab bar and
   the safe area.
 - No sideways page scrolling: wide content wraps or stacks. Two-column
-  layouts (`.grid2`, half-width dashboard widgets, the dialog form) become
+  layouts (half-width dashboard widgets, the dialog form) become
   one column; Settings drops its section list.
 - Tables become one card per row (labels from `data-label`); expected
   (planned) rows keep their amber card.

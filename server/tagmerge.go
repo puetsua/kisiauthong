@@ -69,17 +69,16 @@ type includeChange struct {
 
 // mergeLog is everything a merge changed: enough to put every row back.
 type mergeLog struct {
-	Target       Tag             `json:"target"`      // as it was
-	TargetAfter  Tag             `json:"targetAfter"` // as the merge left it
-	Sources      []Tag           `json:"sources"`     // the deleted tags, whole
-	Links        []linkChange    `json:"links"`
-	TargetTxns   []string        `json:"targetTransactions"` // sorted ids linked to the target after the merge
-	Templates    []textChange    `json:"templates"`
-	Widgets      []includeChange `json:"widgets"`
-	DroppedKeys  []string        `json:"droppedKeys"` // dismissed notification keys of the sources
-	dashboard    *DashboardSettings
-	dashboardRaw string
-	dismissed    []string
+	Target      Tag             `json:"target"`      // as it was
+	TargetAfter Tag             `json:"targetAfter"` // as the merge left it
+	Sources     []Tag           `json:"sources"`     // the deleted tags, whole
+	Links       []linkChange    `json:"links"`
+	TargetTxns  []string        `json:"targetTransactions"` // sorted ids linked to the target after the merge
+	Templates   []textChange    `json:"templates"`
+	Widgets     []includeChange `json:"widgets"`
+	DroppedKeys []string        `json:"droppedKeys"` // dismissed notification keys of the sources
+	dashboard   *DashboardSettings
+	dismissed   []string
 }
 
 // BudgetOutcome says which budget the merged tag ends with.
