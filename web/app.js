@@ -301,6 +301,7 @@ const TYPE_L = { expense: N_("Expense"), income: N_("Income"), transfer: N_("Tra
 const TPL_TYPE_L = { ...TYPE_L, allocate: N_("Put in reserve") };
 // Budget periods (ADR 0004): unit × every N, anchored on cycleStart; "range" is one fixed period.
 const CYCLE_EVERY_L = { daily: N_("Every {n} days"), weekly: N_("Every {n} weeks"), monthly: N_("Every {n} months"), yearly: N_("Every {n} years") };
+const FREQ_EVERY_L = { ...CYCLE_EVERY_L, quarterly: N_("Every {n} quarters") };
 const CYCLE_UNIT_L = { daily: N_("days"), weekly: N_("weeks"), monthly: N_("months"), yearly: N_("years") };
 const BUDGET_PRESETS = [["daily", 1], ["weekly", 1], ["weekly", 2], ["weekly", 3], ["monthly", 1], ["monthly", 2], ["monthly", 3], ["monthly", 6], ["yearly", 1]];
 function cycleName(cycle, every) {
@@ -1529,16 +1530,45 @@ function screenAccounts(v) {
   bindDetails(v);
 }
 
-const scheduleText = (s) => lbl(FREQ_L, s.frequency) + (s.dayOfMonth ? " · " + __("day {n}", { n: s.dayOfMonth }) : "");
+const weekdayLabel = (iso) => {
+  if (!iso) return "";
+  try { return new Intl.DateTimeFormat(LANG, { weekday: "short" }).format(parseDay(iso)); } catch (e) { return ""; }
+};
+const monthDayLabel = (iso, day) => {
+  if (!iso) return __("day {n}", { n: day });
+  const m = parseDay(iso).getMonth() + 1;
+  const max = new Date(2024, m, 0).getDate(); // leap year keeps Feb 29 without rolling into March
+  try { return new Intl.DateTimeFormat(LANG, { month: LANG === "zh-TW" ? "long" : "short", day: "numeric" }).format(new Date(2024, m - 1, Math.min(day, max))); }
+  catch (e) { return `${m}/${day}`; }
+};
+// Matches Occurrences in server/domain.go: interval, weekday from startDate, month+day for yearly, dayOfMonth for monthly/quarterly.
+function scheduleText(s) {
+  const every = s.interval > 1 ? s.interval : 1;
+  const head = every > 1 && FREQ_EVERY_L[s.frequency] ? __(FREQ_EVERY_L[s.frequency], { n: every }) : lbl(FREQ_L, s.frequency);
+  const dom = s.dayOfMonth > 0 ? s.dayOfMonth : 1;
+  let detail = "";
+  if (s.frequency === "weekly") detail = weekdayLabel(s.startDate);
+  else if (s.frequency === "monthly" || s.frequency === "quarterly") detail = __("day {n}", { n: dom });
+  else if (s.frequency === "yearly") detail = monthDayLabel(s.startDate, dom);
+  return head + (detail ? " · " + detail : "");
+}
+function scheduleDates(s) {
+  if (s.startDate && s.endDate) return __("from {start} until {end}", { start: dayLabel(s.startDate), end: dayLabel(s.endDate) });
+  if (s.startDate) return __("from {date}", { date: dayLabel(s.startDate) });
+  return s.endDate ? __("until {date}", { date: dayLabel(s.endDate) }) : "";
+}
 const isShortcut = (tp) => tp.schedule.frequency === "never";
 function screenTemplates(v) {
   const name = (t) => ({ l: N_("Template"), v: `<button class="titlelink" data-detail-template="${esc(t.id)}">${esc(t.name)}</button>${t.template.expectedRangeMinor ? `<br><span class="chip due">${esc(__("variable {min}–{max}", { min: fmt(t.template.expectedRangeMinor.min, t.template.currency), max: fmt(t.template.expectedRangeMinor.max, t.template.currency) }))}</span>` : ""}` });
   const what = (t, l) => ({ l, v: `${esc(lbl(TPL_TYPE_L, flow(t.template)))}${t.template.amountMinor > 0 ? " " + fmt(t.template.amountMinor, t.template.currency) : ""}<br><span class="muted">${esc(transferAcct(t.template))}${t.template.reserveId ? " → " + esc(resName(t.template.reserveId)) : ""}${(t.template.tagIds || []).map((id) => " → " + esc(tagName(id))).join("")}</span>` });
   const status = (t) => ({ l: N_("Status"), v: esc(t.enabled ? __("Enabled") : __("Paused")) });
   const all = state.data.transactionTemplates;
-  const rows = all.filter((t) => !isShortcut(t)).map((t) => row([name(t), what(t, N_("Generates")),
-    { l: N_("Schedule"), v: `${esc(scheduleText(t.schedule))}<br><span class="muted">${esc(__("from {date}", { date: dayLabel(t.schedule.startDate) }))}</span>` },
-    { l: N_("Next due"), v: esc(t.nextDue ? dayLabel(t.nextDue) : "—") }, status(t)])).join("");
+  const rows = all.filter((t) => !isShortcut(t)).map((t) => {
+    const dates = scheduleDates(t.schedule);
+    return row([name(t), what(t, N_("Generates")),
+      { l: N_("Schedule"), v: `${esc(scheduleText(t.schedule))}${dates ? `<br><span class="muted">${esc(dates)}</span>` : ""}` },
+      { l: N_("Next due"), v: esc(t.nextDue ? dayLabel(t.nextDue) : "—") }, status(t)]);
+  }).join("");
   const cuts = all.filter(isShortcut).map((t) => row([name(t), what(t, N_("Fills in")), status(t)])).join("");
   v.innerHTML = `<section class="panel"><div class="panelhead"><h3>${esc(__("Transaction templates"))}</h3><span><button class="smallbtn" id="genBtn">${esc(__("Generate due"))}</button> <button class="smallbtn" id="newTpl">${esc(__("+ New template"))}</button></span></div>
     ${rows ? table([{ t: "Template" }, { t: "Generates" }, { t: "Schedule" }, { t: "Next due" }, { t: "Status" }], rows) : `<div class="empty">${esc(__("No templates yet."))}</div>`}</section>
@@ -3520,8 +3550,15 @@ function openTemplateDialog(editId, draft) {
       tpl = { type: flow({ type: "transfer", fromAccountId, toAccountId }), fromAccountId, toAccountId, amountMinor: toMinor(f.amount, cur), currency: cur, note: f.note || "", tagIds: pickedCats("tplCats") };
     }
     if (f.type !== "allocate" && f.frequency !== "never" && f.rangeMin && f.rangeMax) tpl.expectedRangeMinor = { min: toMinor(f.rangeMin, cur), max: toMinor(f.rangeMax, cur) };
+    const hasDom = ["monthly", "quarterly", "yearly"].includes(f.frequency);
     const schedule = f.frequency === "never" ? { frequency: "never" }
-      : { frequency: f.frequency, interval: tp ? tp.schedule.interval || 1 : 1, dayOfMonth: parseInt(f.dayOfMonth, 10) || 1, startDate: f.startDate, endDate: tp ? tp.schedule.endDate || "" : "" };
+      : {
+          frequency: f.frequency,
+          interval: tp ? tp.schedule.interval || 1 : 1,
+          ...(hasDom ? { dayOfMonth: parseInt(f.dayOfMonth, 10) || 1 } : {}),
+          startDate: f.startDate,
+          endDate: tp ? tp.schedule.endDate || "" : "",
+        };
     const out = { name: f.name, enabled: tp ? tp.enabled : true, template: tpl, schedule };
     try {
       if (tp) { await put("/api/templates/" + tp.id, out); msg(__("Template updated.")); } else { await post("/api/templates", out); msg(__("Template added.")); }

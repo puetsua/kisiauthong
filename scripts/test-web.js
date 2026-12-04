@@ -2894,4 +2894,73 @@ later.push(["confirm it's you (#123): a guarded request asks for the password in
     await zh;
   } finally { sandbox.fetch = realFetch; t.state.me = wasMe; t.setLang("en"); }
 }]);
+test("template schedule labels (#195): interval, weekday, month, end date, and no dayOfMonth on daily/weekly", () => {
+  const d = t.state.data, was = { transactionTemplates: d.transactionTemplates, accounts: d.accounts, externals: d.externals, allAccounts: d.allAccounts };
+  const { screenTemplates } = vm.runInContext("({ screenTemplates })", sandbox);
+  const tpl = (id, name, schedule) => ({
+    id, name, enabled: true,
+    template: { type: "expense", fromAccountId: "a1", toAccountId: "acc-external", amountMinor: 10000, currency: "TWD", note: "" },
+    schedule, nextDue: schedule.startDate,
+  });
+  Object.assign(d, {
+    accounts: [acc], externals: [ext], allAccounts: [acc, ext],
+    transactionTemplates: [
+      tpl("t1", "電費", { frequency: "monthly", interval: 2, dayOfMonth: 20, startDate: "2026-02-20" }),
+      tpl("t2", "每週測試", { frequency: "weekly", interval: 1, dayOfMonth: 1, startDate: "2026-12-07" }),
+      tpl("t3", "隔週補習", { frequency: "weekly", interval: 2, startDate: "2026-12-03", endDate: "2027-06-24" }),
+      tpl("t4", "網域續約", { frequency: "yearly", interval: 1, dayOfMonth: 8, startDate: "2026-03-08" }),
+      tpl("t5", "Daily form", { frequency: "daily", interval: 1, dayOfMonth: 1, startDate: "2026-01-01" }),
+      tpl("t6", "Every 3 days", { frequency: "daily", interval: 3, startDate: "2026-01-01" }),
+      tpl("t7", "Quarterly", { frequency: "quarterly", interval: 2, dayOfMonth: 15, startDate: "2026-01-15" }),
+      tpl("t8", "Leap", { frequency: "yearly", interval: 1, dayOfMonth: 29, startDate: "2024-02-29" }),
+      tpl("t9", "Clamp", { frequency: "yearly", interval: 1, dayOfMonth: 31, startDate: "2026-02-01" }),
+    ],
+  });
+  const cells = (label) => {
+    const v = view();
+    screenTemplates(v);
+    return [...strip(v.innerHTML).matchAll(new RegExp(`data-label="${label}"[^>]*><div class="tdv">(.*?)</div></td>`, "g"))].map((m) => m[1]);
+  };
+  try {
+    t.setLang("zh-TW");
+    const zh = cells("排程");
+    assert.match(zh[0], /^每 2 個月 · 20 日<br><span class="muted">自 2026年2月20日週五 起<\/span>$/);
+    assert.match(zh[1], /^每週 · 週一<br><span class="muted">自 2026年12月7日週一 起<\/span>$/);
+    assert.match(zh[2], /^每 2 週 · 週四<br><span class="muted">自 2026年12月3日週四 至 2027年6月24日週四<\/span>$/);
+    assert.match(zh[3], /^每年 · 3月8日<br><span class="muted">自 2026年3月8日週日 起<\/span>$/);
+    assert.match(zh[4], /^每日<br><span class="muted">自 2026年1月1日週四 起<\/span>$/);
+    assert.match(zh[5], /^每 3 天<br>/);
+    assert.match(zh[6], /^每 2 季 · 15 日<br>/);
+    assert.match(zh[7], /^每年 · 2月29日<br>/);
+    assert.match(zh[8], /^每年 · 2月29日<br>/);
+
+    t.setLang("en");
+    const en = cells("Schedule");
+    assert.match(en[0], /^Every 2 months · day 20<br><span class="muted">from Fri, Feb 20, 2026<\/span>$/);
+    assert.match(en[1], /^Weekly · Mon<br><span class="muted">from Mon, Dec 7, 2026<\/span>$/);
+    assert.match(en[2], /^Every 2 weeks · Thu<br><span class="muted">from Thu, Dec 3, 2026 until Thu, Jun 24, 2027<\/span>$/);
+    assert.match(en[3], /^Yearly · Mar 8<br><span class="muted">from Sun, Mar 8, 2026<\/span>$/);
+    assert.match(en[4], /^Daily<br>/);
+    assert.match(en[5], /^Every 3 days<br>/);
+    assert.match(en[6], /^Every 2 quarters · day 15<br>/);
+    assert.match(en[7], /^Yearly · Feb 29<br>/);
+    assert.match(en[8], /^Yearly · Feb 29<br>/);
+  } finally { t.setLang("en"); Object.assign(d, was); }
+});
+later.push(["template dialog (#195): daily and weekly omit dayOfMonth on submit", async () => {
+  const d = t.state.data, was = { accounts: d.accounts, externals: d.externals, allAccounts: d.allAccounts };
+  const form = $el("#dialogForm"), realApi = sandbox.api, realLoad = sandbox.load, sent = [];
+  Object.assign(d, { accounts: [acc], externals: [ext], allAccounts: [acc, ext] });
+  sandbox.api = (path, opts) => { sent.push(JSON.parse(opts.body)); return Promise.resolve({}); };
+  sandbox.load = () => Promise.resolve();
+  sandbox.FormData = function (f) { return new Map(Object.entries(f.fields)); };
+  try {
+    t.openTemplateDialog(null, { name: "", template: null, schedule: { frequency: "daily" } });
+    $el("#tplFrom").value = "a1"; $el("#tplTo").value = "acc-external";
+    form.fields = { name: "[TEST] Coffee", note: "", type: "expense", accountId: "a1", reserveId: "", amount: "50", frequency: "daily", rangeMin: "", rangeMax: "", dayOfMonth: "1", startDate: "2026-12-01" };
+    await form.listeners.submit[form.listeners.submit.length - 1]({ preventDefault: () => {}, target: form });
+    assert.strictEqual("dayOfMonth" in sent[0].schedule, false, "daily omits dayOfMonth");
+    assert.deepStrictEqual(sent[0].schedule, { frequency: "daily", interval: 1, startDate: "2026-12-01", endDate: "" });
+  } finally { sandbox.api = realApi; sandbox.load = realLoad; delete sandbox.FormData; delete form.fields; Object.assign(d, was); }
+}]);
 require("./run-tests.js")(later, n);

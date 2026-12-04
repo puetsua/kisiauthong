@@ -15,7 +15,7 @@ const I18N = {
     "Hide amounts": "隱藏金額", "Show amounts": "顯示金額", "Hidden amount": "已隱藏的金額",
     "Bank": "銀行", "Savings": "儲蓄", "Cash": "現金", "Investment": "投資", "Loan": "貸款",
     "Category": "分類",
-    "Every {n} days": "每 {n} 天", "Every {n} weeks": "每 {n} 週", "Every {n} months": "每 {n} 個月", "Every {n} years": "每 {n} 年",
+    "Every {n} days": "每 {n} 天", "Every {n} weeks": "每 {n} 週", "Every {n} months": "每 {n} 個月", "Every {n} quarters": "每 {n} 季", "Every {n} years": "每 {n} 年",
     "days": "天", "weeks": "週", "months": "個月", "years": "年", "Date range": "指定期間", "Custom…": "自訂…",
     "{amount} left": "剩 {amount}", "{amount} over": "超支 {amount}", "Starts {date}": "{date} 開始", "Ended {date}": "{date} 已結束",
     "{n} day(s) left": "還有 {n} 天", "of {limit}": "／{limit}",
@@ -144,7 +144,7 @@ const I18N = {
     "Template added.": "範本已新增。", "Template updated.": "範本已更新。", "Add template": "新增範本",
     "New transaction template": "新增交易範本", "Edit transaction template": "編輯交易範本", "Streaming": "影音串流", "Frequency": "頻率", "Day of month": "每月日期", "Start date": "開始日期",
     "Expected min (variable bill, optional)": "預計最低（金額不固定的帳單，選填）", "Expected max (variable bill, optional)": "預計最高（金額不固定的帳單，選填）",
-    "variable {min}–{max}": "不固定 {min}–{max}", "day {n}": "{n} 日", "from {date}": "自 {date} 起",
+    "variable {min}–{max}": "不固定 {min}–{max}", "day {n}": "{n} 日", "from {date}": "自 {date} 起", "from {start} until {end}": "自 {start} 至 {end}", "until {date}": "至 {date} 止",
     "Generated {n} due transaction(s).": "已產生 {n} 筆到期交易。",
     // confirm
     "Confirm expected transaction": "確認預計交易", "Delete": "刪除",
