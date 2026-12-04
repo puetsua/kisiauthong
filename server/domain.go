@@ -106,6 +106,27 @@ func (d *Data) Incoming(accountID, today string) int64 {
 	return total
 }
 
+// AccountFigures are an account's derived amounts as of today, for /api/state and MCP. Scheduled
+// transactions (ADR 0014): held leaves free until they post, incoming is only shown.
+type AccountFigures struct{ Balance, Reserved, Held, Free, Incoming, Projected, Owed int64 }
+
+func (d *Data) accountFigures(a Account, today string) AccountFigures {
+	f := AccountFigures{Balance: d.Balance(a.ID, today), Reserved: d.Reserved(a.ID), Held: d.Held(a.ID, today), Incoming: d.Incoming(a.ID, today)}
+	f.Free, f.Owed = f.Balance-f.Reserved-f.Held, max(-f.Balance, 0)
+	if !a.IsExternal() { // an external account has no balance to project
+		f.Projected = d.Projected(a.ID)
+	}
+	return f
+}
+
+// nextDue is a template's next occurrence from today on, "" when there is none.
+func nextDue(tp TransactionTemplate, today string) string {
+	if occ := Occurrences(tp, today, "2099-12-31"); len(occ) > 0 {
+		return occ[0]
+	}
+	return ""
+}
+
 // NextScheduled is the earliest date of a scheduled transaction leaving (out)
 // or entering (!out) an account, "" when there is none.
 func (d *Data) NextScheduled(accountID, today string, out bool) string {

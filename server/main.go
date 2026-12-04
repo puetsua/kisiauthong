@@ -41,16 +41,13 @@ func newID(prefix string) string {
 func stateView(d *Data, today string, curOrder []string) map[string]interface{} {
 	accounts := []map[string]interface{}{}
 	for _, a := range d.Accounts {
-		bal := d.Balance(a.ID, today)
-		reserved, held := d.Reserved(a.ID), d.Held(a.ID, today)
+		f := d.accountFigures(a, today)
 		m := map[string]interface{}{
 			"id": a.ID, "name": a.Name, "kind": a.Kind, "icon": a.Icon, "currency": a.Currency, "openingBalanceMinor": a.OpeningBalanceMinor,
-			"balanceMinor": bal, "reservedMinor": reserved, "freeMinor": bal - reserved - held,
-			// scheduled transactions (ADR 0014): held leaves free now, incoming is only shown
-			"heldMinor": held, "incomingMinor": d.Incoming(a.ID, today),
+			"balanceMinor": f.Balance, "reservedMinor": f.Reserved, "freeMinor": f.Free, "heldMinor": f.Held, "incomingMinor": f.Incoming,
 		}
-		if !a.IsExternal() { // an external account has no balance, so nothing to project
-			m["projectedMinor"] = d.Projected(a.ID)
+		if !a.IsExternal() {
+			m["projectedMinor"] = f.Projected
 		}
 		if next := d.NextScheduled(a.ID, today, true); next != "" {
 			m["nextHeldDate"] = next
@@ -59,14 +56,9 @@ func stateView(d *Data, today string, curOrder []string) map[string]interface{} 
 			m["nextIncomingDate"] = next
 		}
 		if a.LimitMinor != nil {
-			owed := -bal
-			if owed < 0 {
-				owed = 0
-			}
-			m["limitMinor"] = *a.LimitMinor
-			m["owedMinor"] = owed
+			m["limitMinor"], m["owedMinor"] = *a.LimitMinor, f.Owed
 			if *a.LimitMinor > 0 {
-				m["utilisation"] = float64(owed) / float64(*a.LimitMinor)
+				m["utilisation"] = float64(f.Owed) / float64(*a.LimitMinor)
 			}
 		}
 		if a.Memo != "" {
@@ -104,13 +96,8 @@ func stateView(d *Data, today string, curOrder []string) map[string]interface{} 
 	}
 	templates := []map[string]interface{}{}
 	for _, tp := range d.TransactionTemplates {
-		next := ""
-		for _, occ := range Occurrences(tp, today, "2099-12-31") {
-			next = occ
-			break
-		}
 		templates = append(templates, map[string]interface{}{
-			"id": tp.ID, "name": tp.Name, "enabled": tp.Enabled, "template": tp.Template, "schedule": tp.Schedule, "nextDue": next,
+			"id": tp.ID, "name": tp.Name, "enabled": tp.Enabled, "template": tp.Template, "schedule": tp.Schedule, "nextDue": nextDue(tp, today),
 		})
 	}
 	txns := make([]Transaction, len(d.Transactions))

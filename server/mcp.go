@@ -384,15 +384,12 @@ func toolListAccounts(b *Book, _ json.RawMessage) (map[string]interface{}, error
 			ext = append(ext, m)
 			continue
 		}
-		bal, reserved, held := b.data.Balance(a.ID, today), b.data.Reserved(a.ID), b.data.Held(a.ID, today)
-		m := map[string]interface{}{"id": a.ID, "name": a.Name, "currency": a.Currency, "icon": a.Icon,
-			"balance": money(bal, a.Currency), "reserved": money(reserved, a.Currency), "free": money(bal-reserved-held, a.Currency),
-			// scheduled transactions (ADR 0014): held is taken from free until they post; incoming is not free yet
-			"held": money(held, a.Currency), "incoming": money(b.data.Incoming(a.ID, today), a.Currency),
-			"projected": money(b.data.Projected(a.ID), a.Currency)}
+		f, cur := b.data.accountFigures(a, today), a.Currency
+		m := map[string]interface{}{"id": a.ID, "name": a.Name, "currency": cur, "icon": a.Icon,
+			"balance": money(f.Balance, cur), "reserved": money(f.Reserved, cur), "free": money(f.Free, cur),
+			"held": money(f.Held, cur), "incoming": money(f.Incoming, cur), "projected": money(f.Projected, cur)}
 		if a.LimitMinor != nil {
-			owed := max(-bal, 0)
-			m["limit"], m["owed"] = money(*a.LimitMinor, a.Currency), money(owed, a.Currency)
+			m["limit"], m["owed"] = money(*a.LimitMinor, cur), money(f.Owed, cur)
 		}
 		if a.Memo != "" {
 			m["note"] = a.Memo // the user's own note (issue #42)
@@ -745,13 +742,8 @@ func toolListTemplates(b *Book, _ json.RawMessage) (map[string]interface{}, erro
 	today := b.today()
 	out := []map[string]interface{}{}
 	for _, tp := range b.data.TransactionTemplates {
-		next := ""
-		for _, occ := range Occurrences(tp, today, "2099-12-31") {
-			next = occ
-			break
-		}
 		cur := tp.Template.Currency
-		m := map[string]interface{}{"id": tp.ID, "name": tp.Name, "enabled": tp.Enabled, "nextDue": next,
+		m := map[string]interface{}{"id": tp.ID, "name": tp.Name, "enabled": tp.Enabled, "nextDue": nextDue(tp, today),
 			"amount": money(tp.Template.AmountMinor, cur), "frequency": tp.Schedule.Frequency, "every": max(tp.Schedule.Interval, 1)}
 		out = append(out, m)
 	}
