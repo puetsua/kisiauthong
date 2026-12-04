@@ -48,7 +48,7 @@ sandbox.window = sandbox;
 vm.createContext(sandbox);
 vm.runInContext(read("i18n.js"), sandbox, { filename: "i18n.js" });
 vm.runInContext(read("theme.js"), sandbox, { filename: "theme.js" });
-vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, pickEditColours, copyOtherSet, applyThemeJSON, saveThemeDraft, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML, dashGrid, screenDashboard, screenCashFlow, cashFlowBody, errMsg, byNewest, whenKey, txnWhen, txnDay, deviceTZ, scheduleText, scheduleSpan, AUTH_ERR_L, AUTH_LIMITS };", sandbox, { filename: "app.js" });
+vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, pickEditColours, copyOtherSet, applyThemeJSON, saveThemeDraft, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML, dashGrid, screenDashboard, screenCashFlow, cashFlowBody, errMsg, byNewest, whenKey, txnWhen, txnDay, deviceTZ, scheduleText, scheduleSpan, AUTH_ERR_L, AUTH_LIMITS, toMinor, minorOr0, decimal };", sandbox, { filename: "app.js" });
 const t = sandbox.__t;
 
 // made-up data: today is 2026-11-18; one own account with a reserve, two scheduled rows out and one in
@@ -3037,4 +3037,28 @@ later.push(["sign-in screens (#194): the server's refusals in the user's languag
     t.state.data = keep.data; t.state.me = keep.me;
   }
 }]);
+test("typed amounts (#186): exact minor units, no floats; extra decimals round half away from zero", () => {
+  const cases = [
+    ["19.99", "USD", 1999], ["0.29", "USD", 29], ["4.35", "USD", 435], ["1.1", "USD", 110], ["1500", "TWD", 150000],
+    ["1.005", "USD", 101], ["1.015", "USD", 102], ["1.045", "USD", 105], ["2.675", "USD", 268], ["1.0049", "USD", 100],
+    ["100.5", "JPY", 101], ["-100.5", "JPY", -101], ["-1.005", "USD", -101], ["100.4", "JPY", 100],
+    ["1.2345", "KWD", 1235], ["0.0005", "KWD", 1], ["0.0004", "KWD", 0],
+    ["1e3", "USD", 100000], ["1.5e-1", "USD", 15], ["1E2", "JPY", 100], ["+5", "USD", 500],
+    [".5", "USD", 50], ["5.", "USD", 500], ["007.50", "USD", 750], ["0", "USD", 0], ["-0", "USD", 0], ["", "USD", 0], ["  12.5 ", "USD", 1250],
+    ["9999999999999.99", "USD", 999999999999999], ["10000000000000", "USD", 1e15], ["1e-400", "USD", 0],
+  ];
+  for (const [typed, cur, want] of cases) assert.strictEqual(t.toMinor(typed, cur), want, `${typed} ${cur}`);
+  assert.ok(Object.is(t.toMinor("-0.001", "USD"), 0), "no negative zero");
+  for (const bad of ["1,000", "abc", "1.2.3", "-", ".", "e5", "1e", "NaN", "Infinity", "0x10"]) assert.throws(() => t.toMinor(bad, "USD"), /number/, bad);
+  for (const big of ["90071992547409.93", "10000000000000.01", "1e14", "99999999999999999999", "1e400"]) assert.throws(() => t.toMinor(big, "USD"), /too large/, big);
+  assert.strictEqual(t.minorOr0("abc", "USD"), 0);
+  assert.strictEqual(t.minorOr0("1e400", "USD"), 0);
+  assert.strictEqual(t.minorOr0("12.5", "USD"), 1250);
+  // a field filled in from minor units reads back as the same amount
+  for (const [minor, cur, shown] of [[1999, "USD", "19.99"], [5, "USD", "0.05"], [-1005, "USD", "-10.05"], [150000, "TWD", "1500"], [150050, "TWD", "1500.50"],
+    [101, "JPY", "101"], [1235, "KWD", "1.235"], [999999999999999, "USD", "9999999999999.99"], [0, "USD", "0.00"]]) {
+    assert.strictEqual(t.decimal(minor, cur), shown, `${minor} ${cur}`);
+    assert.strictEqual(t.toMinor(shown, cur), minor, `round trip ${minor} ${cur}`);
+  }
+});
 require("./run-tests.js")(later, n);
