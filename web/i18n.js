@@ -46,7 +46,7 @@ const I18N = {
     "Two-step verification": "兩步驟驗證", "Code from your authenticator app": "驗證器 App 上的驗證碼",
     "Confirm it's you": "確認是你", "For your security, enter your password again.": "為了帳號安全，請再輸入一次密碼。", "Continue": "繼續",
     "Wrong password.": "密碼錯誤。", "Too many tries. Try again in a few minutes.": "嘗試次數過多，請過幾分鐘再試。",
-    "Wrong username or password.": "使用者名稱或密碼錯誤。", "Sign-in expired. Enter your password again.": "登入已逾時，請重新輸入密碼。",
+    "Wrong username or password.": "使用者名稱或密碼錯誤。", "That username is taken.": "這個使用者名稱已有人使用。", "The current password is wrong.": "目前的密碼錯誤。", "Sign-in expired. Enter your password again.": "登入已逾時，請重新輸入密碼。",
     "This sign-in expired. Try again.": "這次登入已逾時，請再試一次。", "Wrong code.": "驗證碼錯誤。",
     "This passkey is not registered on this server.": "這把通行金鑰沒有在這台伺服器上註冊。",
     "This server is already set up. Sign in instead.": "這台伺服器已經設定完成，請直接登入。",

@@ -249,7 +249,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/User" }
-        "400": { $ref: "#/components/responses/Error" }
+        "400": { $ref: "#/components/responses/AccountError" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "500": { $ref: "#/components/responses/Error" }
@@ -272,9 +272,9 @@ paths:
                 new: { type: string, format: password, minLength: 8, maxLength: 200 }
       responses:
         "200": { $ref: "#/components/responses/Ok" }
-        "400": { $ref: "#/components/responses/Error" }
+        "400": { $ref: "#/components/responses/AccountError" }
         "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/AccountError" }
         "500": { $ref: "#/components/responses/Error" }
   /api/me/confirm:
     post:
@@ -618,10 +618,10 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/User" }
-        "400": { $ref: "#/components/responses/Error" }
+        "400": { $ref: "#/components/responses/AccountError" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/AccountError" }
         "500": { $ref: "#/components/responses/Error" }
   /api/users/{id}:
     parameters: [{ $ref: "#/components/parameters/id" }]
@@ -651,7 +651,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/User" }
-        "400": { $ref: "#/components/responses/Error" }
+        "400": { $ref: "#/components/responses/AccountError" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
@@ -1473,6 +1473,23 @@ components:
               reason:
                 type: string
                 enum: [wrong_credentials, too_many_tries, signin_expired, passkey_expired, wrong_code, unknown_passkey, already_set_up, invalid_username, invalid_password, display_name_too_long]
+    AccountError:
+      description: >-
+        Refused adding a user, changing a password or a display name. The error
+        text is English; reason, when present, says which refusal it is, for a
+        client to word in the user's language (issue #206): invalid_username,
+        invalid_password, display_name_too_long, username_taken (409),
+        wrong_current_password (403).
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: { type: string }
+              reason:
+                type: string
+                enum: [invalid_username, invalid_password, display_name_too_long, username_taken, wrong_current_password]
     ConfirmPassword:
       description: >-
         Refused. With reason confirm_password, the session has not confirmed the

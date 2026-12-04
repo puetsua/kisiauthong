@@ -197,7 +197,8 @@ function msg(t, kind) {
   el.classList.add("show");
   toastTimer = setTimeout(() => el.classList.remove("show"), kind === "error" ? 7000 : 3000);
 }
-const errMsg = (e) => { if (!(e && e.cancelled)) msg(__("Error: {message}", { message: e.message }), "error"); };
+// a refusal with a known reason (adding a user, changing a password; issue #206) in the UI language, else the server's text
+const errMsg = (e) => { if (!(e && e.cancelled)) msg(__("Error: {message}", { message: e && e.reason && AUTH_ERR_L[e.reason] ? authErr(e) : e.message }), "error"); };
 $("#toast").addEventListener("click", () => msg(""));
 // "/api/x" → "api/x": relative to the page, so the app also works under a
 // path prefix such as https://example.org/kisiauthong/ (KISIAUTHONG_BASE_PATH)
@@ -3723,8 +3724,9 @@ function bindAuthServer() {
   // the server screen's form for another address; one already saved is switched to, Cancel comes back here
   b.addEventListener("click", () => appShell().add(LANG).catch((x) => { const err = $("#authErr"); err.textContent = String((x && x.message) || x); err.hidden = false; }));
 }
-// The sign-in screens' own words for what the server refuses (issue #194): it answers each refusal with a
-// reason (api/openapi.yaml, AuthError) and English text for API clients. The limits are the server's
+// The sign-in screens' own words for what the server refuses (issue #194), also used by errMsg for adding a user
+// and changing a password or a display name (issue #206): it answers each refusal with a reason (api/openapi.yaml,
+// AuthError, AccountError) and English text for API clients. The limits are the server's
 // (server/auth.go: usernameRe, minPassword, maxPassword, cleanDisplayName; scripts/test-web.js compares them).
 const AUTH_LIMITS = { userMin: 3, userMax: 32, pwMin: 8, pwMax: 200, nameMax: 60 };
 const AUTH_ERR_L = {
@@ -3738,6 +3740,8 @@ const AUTH_ERR_L = {
   invalid_username: [N_("A username is {min}–{max} letters, digits, “.”, “_” or “-”, starting with a letter or digit."), { min: AUTH_LIMITS.userMin, max: AUTH_LIMITS.userMax }],
   invalid_password: [N_("A password is {min}–{max} characters."), { min: AUTH_LIMITS.pwMin, max: AUTH_LIMITS.pwMax }],
   display_name_too_long: [N_("A display name is at most {n} characters."), { n: AUTH_LIMITS.nameMax }],
+  username_taken: [N_("That username is taken.")],
+  wrong_current_password: [N_("The current password is wrong.")],
 };
 // what a sign-in screen says for a failed request: the reason's words, no connection, or else the server's text
 function authErr(x) {
