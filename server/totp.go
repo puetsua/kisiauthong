@@ -187,7 +187,7 @@ func handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 	}
 	uid, ok := ticketUser(body.Ticket)
 	if !ok {
-		writeErr(w, 401, "sign-in expired; enter your password again")
+		writeReason(w, 401, "sign-in expired; enter your password again", reasonSigninExpired)
 		return
 	}
 	store.mu.Lock()
@@ -199,7 +199,7 @@ func handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if !good {
 		signinFailures.add(clientKey(r))
-		writeErr(w, 401, "wrong code")
+		writeReason(w, 401, "wrong code", reasonWrongCode)
 		return
 	}
 	dropTicket(body.Ticket)

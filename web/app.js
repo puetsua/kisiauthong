@@ -193,7 +193,7 @@ async function api(path, opts, retried) {
   own.add(req);
   let r, d;
   try {
-    r = await fetch(rel(path), opts);
+    r = await fetch(rel(path), opts).catch((x) => { throw Object.assign(x, { network: true }); });
     d = await r.json().catch(() => ({}));
   } finally { own.delete(req); }
   // the session ended (signed out elsewhere, expired): back to the sign-in screen, once (load() asks for the
@@ -203,7 +203,7 @@ async function api(path, opts, retried) {
     if (await askPassword()) return api(path, opts, true);
     throw Object.assign(new Error("cancelled"), { cancelled: true }); // errMsg shows nothing
   }
-  if (!r.ok) throw new Error(d.error || r.statusText);
+  if (!r.ok) throw Object.assign(new Error(d.error || r.statusText), { status: r.status, reason: d.reason });
   return d;
 }
 // Turning on two-step verification, adding a passkey and creating an API key need the password confirmed on
@@ -3696,6 +3696,29 @@ function bindAuthServer() {
   // the server screen's form for another address; one already saved is switched to, Cancel comes back here
   b.addEventListener("click", () => appShell().add(LANG).catch((x) => { const err = $("#authErr"); err.textContent = String((x && x.message) || x); err.hidden = false; }));
 }
+// The sign-in screens' own words for what the server refuses (issue #194): it answers each refusal with a
+// reason (api/openapi.yaml, AuthError) and English text for API clients. The limits are the server's
+// (server/auth.go: usernameRe, minPassword, maxPassword, cleanDisplayName; scripts/test-web.js compares them).
+const AUTH_LIMITS = { userMin: 3, userMax: 32, pwMin: 8, pwMax: 200, nameMax: 60 };
+const AUTH_ERR_L = {
+  wrong_credentials: [N_("Wrong username or password.")],
+  too_many_tries: [N_("Too many tries. Try again in a few minutes.")],
+  signin_expired: [N_("Sign-in expired. Enter your password again.")],
+  passkey_expired: [N_("This sign-in expired. Try again.")],
+  wrong_code: [N_("Wrong code.")],
+  unknown_passkey: [N_("This passkey is not registered on this server.")],
+  already_set_up: [N_("This server is already set up. Sign in instead.")],
+  invalid_username: [N_("A username is {min}–{max} letters, digits, “.”, “_” or “-”, starting with a letter or digit."), { min: AUTH_LIMITS.userMin, max: AUTH_LIMITS.userMax }],
+  invalid_password: [N_("A password is {min}–{max} characters."), { min: AUTH_LIMITS.pwMin, max: AUTH_LIMITS.pwMax }],
+  display_name_too_long: [N_("A display name is at most {n} characters."), { n: AUTH_LIMITS.nameMax }],
+};
+// what a sign-in screen says for a failed request: the reason's words, no connection, or else the server's text
+function authErr(x) {
+  const r = x && x.reason && AUTH_ERR_L[x.reason];
+  if (r) return __(r[0], r[1]);
+  if (x && x.network) return __("Could not reach the server. Check the connection and try again.");
+  return String((x && x.message) || x || "");
+}
 // the sign-in screen replaces the app until someone is signed in
 function showAuth(mode) {
   liveStop();
@@ -3727,7 +3750,7 @@ function showAuth(mode) {
     const err = $("#authErr");
     err.hidden = true;
     try { await passkeySignIn(); await boot(); }
-    catch (x) { if (x.name !== "NotAllowedError" && x.name !== "AbortError") { err.textContent = x.message; err.hidden = false; } }
+    catch (x) { if (x.name !== "NotAllowedError" && x.name !== "AbortError") { err.textContent = authErr(x); err.hidden = false; } }
   });
   onSubmit(form, async (e) => {
     const f = Object.fromEntries(new FormData(form).entries()), err = $("#authErr");
@@ -3736,7 +3759,7 @@ function showAuth(mode) {
       const res = await post(setup ? "/api/auth/setup" : "/api/auth/login", f);
       if (res.totpRequired) { showCodeStep(res.ticket); return; }
       await boot();
-    } catch (x) { err.textContent = x.message; err.hidden = false; }
+    } catch (x) { err.textContent = authErr(x); err.hidden = false; }
   });
 }
 // second sign-in step: a code from the authenticator app, or a recovery code
@@ -3760,7 +3783,7 @@ function showCodeStep(ticket) {
     const err = $("#authErr");
     err.hidden = true;
     try { await post("/api/auth/totp", { ticket, code: form.elements.code.value }); await boot(); }
-    catch (x) { err.textContent = x.message; err.hidden = false; form.elements.code.select(); }
+    catch (x) { err.textContent = authErr(x); err.hidden = false; form.elements.code.select(); }
   });
 }
 function renderUserBtn() {
@@ -3918,9 +3941,10 @@ function requestOptions(o) {
   return { publicKey: pk };
 }
 async function postRaw(path, body) {
-  const r = await fetch(rel(path), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const r = await fetch(rel(path), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+    .catch((x) => { throw Object.assign(x, { network: true }); });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || r.statusText);
+  if (!r.ok) throw Object.assign(new Error(d.error || r.statusText), { status: r.status, reason: d.reason });
   return d;
 }
 async function passkeySignIn() {

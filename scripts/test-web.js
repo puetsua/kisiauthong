@@ -48,7 +48,7 @@ sandbox.window = sandbox;
 vm.createContext(sandbox);
 vm.runInContext(read("i18n.js"), sandbox, { filename: "i18n.js" });
 vm.runInContext(read("theme.js"), sandbox, { filename: "theme.js" });
-vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, pickEditColours, copyOtherSet, applyThemeJSON, saveThemeDraft, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML, dashGrid, screenDashboard, screenCashFlow, cashFlowBody, errMsg, byNewest, whenKey, txnWhen, txnDay, deviceTZ, scheduleText, scheduleSpan };", sandbox, { filename: "app.js" });
+vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, pickEditColours, copyOtherSet, applyThemeJSON, saveThemeDraft, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML, dashGrid, screenDashboard, screenCashFlow, cashFlowBody, errMsg, byNewest, whenKey, txnWhen, txnDay, deviceTZ, scheduleText, scheduleSpan, AUTH_ERR_L, AUTH_LIMITS };", sandbox, { filename: "app.js" });
 const t = sandbox.__t;
 
 // made-up data: today is 2026-11-18; one own account with a reserve, two scheduled rows out and one in
@@ -2983,5 +2983,58 @@ later.push(["confirm it's you (#123): a guarded request asks for the password in
     await d.submit("correct horse");
     await zh;
   } finally { sandbox.fetch = realFetch; t.state.me = wasMe; t.setLang("en"); }
+}]);
+later.push(["sign-in screens (#194): the server's refusals in the user's language, by reason", async () => {
+  const realFetch = sandbox.fetch, keep = { data: t.state.data, me: t.state.me };
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  let answer = null;
+  sandbox.fetch = () => answer();
+  sandbox.FormData = function () { return new Map([["username", "demo"], ["password", "wrong-pass"]]); };
+  // a fresh sign-in step: the stub elements keep their listeners
+  const step = (open) => {
+    for (const id of ["#authForm", "#authErr"]) elements.delete(id);
+    open();
+    const form = $el("#authForm");
+    return async (status, body) => {
+      answer = () => (status ? Promise.resolve({ ok: false, status, statusText: "", json: async () => body }) : Promise.reject(new TypeError("Failed to fetch")));
+      await Promise.all(form.listeners.submit.map((fn) => fn({ preventDefault: () => {}, target: form })));
+      await tick();
+      assert.strictEqual($el("#authErr").hidden, false);
+      return $el("#authErr").textContent;
+    };
+  };
+  try {
+    t.setLang("zh-TW");
+    let submit = step(() => t.showAuth("login"));
+    assert.strictEqual(await submit(401, { error: "wrong username or password", reason: "wrong_credentials" }), "使用者名稱或密碼錯誤。");
+    assert.strictEqual(await submit(429, { error: "too many failed sign-ins; try again in a few minutes", reason: "too_many_tries" }), "嘗試次數過多，請過幾分鐘再試。");
+    assert.strictEqual(await submit(0), "無法連線到伺服器，請檢查網路連線後再試一次。", "no connection: not the browser's English");
+    // a refusal without a known reason (an older server, a proxy) still says something
+    assert.strictEqual(await submit(502, { error: "bad gateway" }), "bad gateway");
+    submit = step(() => t.showAuth("setup"));
+    assert.strictEqual(await submit(400, { error: "password must be 8-200 characters", reason: "invalid_password" }), "密碼須為 8–200 個字元。");
+    assert.strictEqual(await submit(400, { error: "x", reason: "invalid_username" }), "使用者名稱須為 3–32 個英文字母、數字、「.」、「_」或「-」，並以字母或數字開頭。");
+    assert.strictEqual(await submit(400, { error: "x", reason: "display_name_too_long" }), "顯示名稱最多 60 個字元。");
+    assert.strictEqual(await submit(409, { error: "already set up: sign in instead", reason: "already_set_up" }), "這台伺服器已經設定完成，請直接登入。");
+    submit = step(() => t.showCodeStep("ticket"));
+    assert.strictEqual(await submit(401, { error: "wrong code", reason: "wrong_code" }), "驗證碼錯誤。");
+    assert.strictEqual(await submit(401, { error: "sign-in expired; enter your password again", reason: "signin_expired" }), "登入已逾時，請重新輸入密碼。");
+    t.setLang("en");
+    submit = step(() => t.showAuth("login"));
+    assert.strictEqual(await submit(401, { error: "wrong username or password", reason: "wrong_credentials" }), "Wrong username or password.");
+    // every reason the server can give has words here, and the limits in them are the server's
+    const go = fs.readFileSync(path.join(__dirname, "..", "server", "auth.go"), "utf8");
+    const reasons = [...go.matchAll(/reason\w+\s+= "(\w+)"/g)].map((m) => m[1]).filter((r) => r !== "confirm_password");
+    assert.ok(reasons.length >= 10, reasons.join());
+    for (const r of reasons) assert.ok(t.AUTH_ERR_L[r], "no words for reason " + r);
+    const num = (re) => Number((go.match(re) || [])[1]);
+    assert.deepStrictEqual({ ...t.AUTH_LIMITS }, {
+      userMin: 1 + num(/usernameRe = regexp\.MustCompile\(`\^\[A-Za-z0-9\]\[A-Za-z0-9._-\]\{(\d+),/), userMax: 1 + num(/usernameRe = regexp\.MustCompile\(`[^`]*,(\d+)\}\$`/),
+      pwMin: num(/minPassword\s+= (\d+)/), pwMax: num(/maxPassword\s+= (\d+)/), nameMax: num(/RuneCountInString\(n\) > (\d+)/),
+    });
+  } finally {
+    sandbox.fetch = realFetch; delete sandbox.FormData; t.setLang("en");
+    t.state.data = keep.data; t.state.me = keep.me;
+  }
 }]);
 require("./run-tests.js")(later, n);

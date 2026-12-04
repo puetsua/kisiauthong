@@ -279,12 +279,12 @@ func handlePasskeyLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	key := clientKey(r)
 	if signinFailures.blocked(key) {
-		writeErr(w, 429, "too many failed sign-ins; try again in a few minutes")
+		writeReason(w, 429, "too many failed sign-ins; try again in a few minutes", reasonTooManyTries)
 		return
 	}
 	c, ok := takeCeremony(tok)
 	if !ok {
-		writeErr(w, 400, "this sign-in expired; try again")
+		writeReason(w, 400, "this sign-in expired; try again", reasonPasskeyExpired)
 		return
 	}
 	store.mu.Lock()
@@ -300,7 +300,7 @@ func handlePasskeyLogin(w http.ResponseWriter, r *http.Request) {
 	}, c.data, r)
 	if err != nil || who == nil {
 		signinFailures.add(key)
-		writeErr(w, 401, "this passkey is not registered here")
+		writeReason(w, 401, "this passkey is not registered here", reasonUnknownPasskey)
 		return
 	}
 	js, _ := json.Marshal(cred) // keeps the new signature counter
