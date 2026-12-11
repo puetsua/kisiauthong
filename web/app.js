@@ -418,6 +418,17 @@ const WIDGET_COLS = {
   ],
 };
 const defaultCols = (type) => WIDGET_COLS[type].filter((c) => c.on).map((c) => c.key);
+// The Budgets widget lists income targets (ADR 0032) in a table of their own, with the same column keys (the
+// widget's chosen columns apply to both) and the words of a target: received, to go, above it in income green.
+const INCOME_COLS = {
+  name: { label: N_("Income target") },
+  spent: { label: N_("Received") },
+  progress: { v: (t) => bar(t.pct, t.pct >= 100 ? "in" : "") },
+  used: { label: N_("Reached") },
+  limit: { label: N_("Target") },
+  remaining: { label: N_("To go"), v: (t) => (t.remainingMinor > 0 ? fmt(t.remainingMinor, t.currency) : `<span class="amt in">+${fmt(-t.remainingMinor, t.currency)}</span>`) },
+};
+const incomeCols = (cols) => cols.map((c) => ({ ...c, ...(INCOME_COLS[c.key] || {}) }));
 // An income source: a named external account opens its form as everywhere; the anonymous one is not a name.
 const sourceCol = { key: "name", label: N_("Income source"), on: 1,
   v: (x) => x.accountId !== EXT_ID && accById(x.accountId) ? `<button class="titlelink" data-detail-account="${esc(x.accountId)}">${esc(accName(x.accountId))}</button>` : `<span class="muted">${esc(accName(x.accountId))}</span>` };
@@ -472,11 +483,15 @@ function widgetBody(type, o) {
     case "budgets": {
       const list = d.tags.filter((t) => t.limitMinor !== undefined && inc(t.id)).map((t) => ({ ...t, pct: t.limitMinor > 0 ? t.spentMinor / t.limitMinor * 100 : 0 }));
       if (!list.length) return `<p class="muted">${esc(__("No budgets yet."))}</p>`;
-      // running budgets first; ended ones in their own section below (#59), as a table or as cards
-      const running = list.filter((t) => !budgetEnded(t)), ended = list.filter(budgetEnded);
-      const desk = (xs) => colTable(widgetCols(type, o), xs), cards = (xs) => `<div class="tgrid">${xs.map(budgetCard).join("")}</div>`;
-      return phoneSwap((running.length ? desk(running) : "") + endedSection(ended.length, desk(ended)),
-        (running.length ? cards(running) : "") + endedSection(ended.length, cards(ended)));
+      // running budgets first; ended ones in their own section below (#59), as a table or as cards. Income targets
+      // (ADR 0032) follow the spending budgets under their own heading, in both.
+      const spend = list.filter((t) => !isIncomeBudget(t)), targets = list.filter(isIncomeBudget);
+      const run = (xs) => xs.filter((t) => !budgetEnded(t)), end = (xs) => xs.filter(budgetEnded);
+      const sub = `<h4 class="bsub">${esc(__("Income targets"))}</h4>`;
+      const parts = (view, s, i) => (s.length ? view(s, false) : "") + (i.length ? sub + view(i, true) : "");
+      const all = (view) => parts(view, run(spend), run(targets)) + endedSection(end(spend).length + end(targets).length, parts(view, end(spend), end(targets)));
+      const desk = (xs, income) => colTable(income ? incomeCols(widgetCols(type, o)) : widgetCols(type, o), xs), cards = (xs) => `<div class="tgrid">${xs.map(budgetCard).join("")}</div>`;
+      return phoneSwap(all(desk), all(cards));
     }
     case "spending": {
       // server returns rows grouped by currency, largest first; bars compare within one currency only,
@@ -1630,6 +1645,7 @@ function screenTemplates(v) {
 // the period still has (or when it starts / ended; issue #97). While the period runs, the fill turns amber when spending is ahead of an even
 // pace (a larger share spent than of the period gone), red when over.
 function budgetCard(t) {
+  if (isIncomeBudget(t)) return incomeCard(t);
   const today = state.data.today, p = t.limitMinor > 0 ? t.spentMinor / t.limitMinor * 100 : 0;
   const total = spanDays(t.periodStart, t.periodEnd);
   const started = today >= t.periodStart, ended = today > t.periodEnd;
@@ -1645,6 +1661,26 @@ function budgetCard(t) {
     <span class="bamount"><b>${fmt(t.spentMinor, t.currency)}</b> <small>${esc(__("of {limit}", { limit: fmt(t.limitMinor, t.currency) }))}</small></span>
     <span class="bar"${ahead ? ` title="${esc(__("Spending faster than the period"))}"` : ""}><i class="${cls}" style="width:${Math.min(100, Math.max(0, p))}%"></i></span>
     <span class="tfoot"><span><span class="${t.remainingMinor < 0 ? "neg" : ""}">${esc(left)}</span> <small class="bwhen">· ${esc(when)}</small></span></span></button>`;
+}
+// Income targets (ADR 0032): a tag's budget can track income instead of spending, a target to reach, not a limit.
+const isIncomeBudget = (t) => !!t && t.budgetKind === "income";
+// What an income target still needs, or how far it went past it.
+const incomeLeft = (t) => (t.remainingMinor > 0 ? __("{amount} to go", { amount: fmt(t.remainingMinor, t.currency) })
+  : t.remainingMinor === 0 ? __("Target reached") : __("{amount} above target", { amount: fmt(-t.remainingMinor, t.currency) }));
+// One income target: what came in (net of tagged spending paid back) against the target, what is still to come and the
+// share reached, then how long the period runs. Below the target the bar is the plain accent; at or above it the bar
+// and the line turn income green (--amt-in), never the over-budget colours, and falling behind the period's pace has no
+// colour of its own (ADR 0015).
+function incomeCard(t) {
+  const today = state.data.today, p = t.limitMinor > 0 ? t.spentMinor / t.limitMinor * 100 : 0, reached = t.limitMinor > 0 && t.spentMinor >= t.limitMinor;
+  const started = today >= t.periodStart, ended = today > t.periodEnd;
+  const when = !started ? __("Starts {date}", { date: dayLabel(t.periodStart) }) : ended ? __("Ended {date}", { date: dayLabel(t.periodEnd) })
+    : __("{n} day(s) left", { n: spanDays(today, t.periodEnd) });
+  return `<button type="button" class="tcard bcard icard${reached ? " reached" : ""}" data-detail-tag="${esc(t.id)}">
+    <span class="thead"><b>${esc(t.name)}</b><small>${esc(budgetPeriodText(t, true))}</small></span>
+    <span class="bamount"><b>${fmt(t.spentMinor, t.currency)}</b> <small>${esc(__("of target {limit}", { limit: fmt(t.limitMinor, t.currency) }))}</small></span>
+    <span class="bar"><i class="${reached ? "in" : ""}" style="width:${Math.min(100, Math.max(0, p))}%"></i></span>
+    <span class="tfoot"><span><span class="${reached ? "in" : ""}">${esc(incomeLeft(t))} · ${esc(pctFmt(p))}</span> <small class="bwhen">· ${esc(when)}</small></span></span></button>`;
 }
 /* ---------- a monthly budget's amount by month (issue #151, ADR 0030) ----------
    Each entry { from: "YYYY-MM", amountMinor } applies from its month on: a period uses the entry with the greatest
@@ -1761,8 +1797,11 @@ const moneyTile = (lab, m) => (Object.keys(m).length ? `<div class="totcard"><sp
 // A category's money in one figure per currency (issue #57): what came in minus what went out, in minor
 // units, never converted (ADR 0011) — the way budgets count a category (ADR 0021). Transfers between own
 // accounts move nothing in or out, so they do not count, unless the tag is a budget set to count them
-// (countTransfers, ADR 0029): then they go out like spending.
-const netDelta = (t, tag) => { const k = flow(t); return k === "expense" || (k === "transfer" && tag && tag.countTransfers) ? -t.amountMinor : k === "income" ? t.amountMinor : null; };
+// (countTransfers, ADR 0029): then they go out like spending, or come in like income for an income target (ADR 0032).
+const netDelta = (t, tag) => {
+  const k = flow(t), counted = k === "transfer" && tag && tag.countTransfers;
+  return k === "expense" || (counted && !isIncomeBudget(tag)) ? -t.amountMinor : k === "income" || counted ? t.amountMinor : null;
+};
 function tagNet(list, tag) {
   const net = {};
   list.forEach((t) => {
@@ -1845,7 +1884,8 @@ function pagePeriod(params) {
 function screenTags(v) {
   if (state.tagPick) { screenTagPick(v); return; }
   const tags = state.data.tags;
-  const budgets = tags.filter((t) => t.limitMinor !== undefined && !budgetEnded(t)), ended = tags.filter(budgetEnded);
+  const spend = tags.filter((t) => t.limitMinor !== undefined && !isIncomeBudget(t)), targets = tags.filter(isIncomeBudget);
+  const budgets = spend.filter((t) => !budgetEnded(t)), ended = spend.filter(budgetEnded);
   const cats = tags.filter((t) => t.limitMinor === undefined);
   // each grid ends with its "add" tile; categories show what happened in the chosen period up to now
   const p = periodFor(tagRange(), state.data.today);
@@ -1854,6 +1894,9 @@ function screenTags(v) {
     <div class="tgrid">${list.map((t) => card(t, p)).join("")}${tail}</div>${after}</section>`;
   v.innerHTML = section(__("Budgets"), budgets, budgetCard, addTile("newBudget", __("Add budget")), "",
     endedSection(ended.length, `<div class="tgrid">${ended.map(budgetCard).join("")}</div>`))
+    // income targets (ADR 0032) in a section of their own once there is one; Add budget offers them too
+    + (targets.length ? section(__("Income targets"), targets.filter((t) => !budgetEnded(t)), budgetCard, addTile("newTarget", __("Add income target")), "",
+      endedSection(targets.filter(budgetEnded).length, `<div class="tgrid">${targets.filter(budgetEnded).map(budgetCard).join("")}</div>`)) : "")
     + section(__("Categories"), cats, categoryCard, addTile("newCategory", __("New category")), switcher);
   if (tags.length > 1) {
     v.insertAdjacentHTML("afterbegin", `<div class="pagebar"><span class="muted">${esc(__("{n} tags", { n: tags.length }))}</span><button type="button" class="smallbtn" id="tagMerge">${esc(__("Manage tags"))}</button></div>`);
@@ -1861,6 +1904,7 @@ function screenTags(v) {
   }
   v.querySelectorAll("[data-tag-range]").forEach((b) => b.addEventListener("click", () => { setTagRange(b.dataset.tagRange); render(); }));
   $("#newBudget").addEventListener("click", () => openTagDialog("budget"));
+  if ($("#newTarget")) $("#newTarget").addEventListener("click", () => openTagDialog("income"));
   $("#newCategory").addEventListener("click", () => openTagDialog("category"));
   bindDetails(v);
 }
@@ -1873,11 +1917,11 @@ const useCount = (id) => state.data.transactions.filter((t) => txnCats(t).includ
 // the select mode's order: by name, with width, case and runs of spaces folded, so it reads like a sorted list
 const sortName = (n) => n.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
 const byName = (a, b) => sortName(a.name).localeCompare(sortName(b.name), LANG) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
-const budgetText = (t) => __("{cycle} {limit}", { cycle: cycleName(t.cycle, t.cycleEvery), limit: fmt(t.limitMinor, t.currency) });
+const budgetText = (t) => { const v = { cycle: cycleName(t.cycle, t.cycleEvery), limit: fmt(t.limitMinor, t.currency) }; return isIncomeBudget(t) ? __("Income target, {cycle} {limit}", v) : __("{cycle} {limit}", v); };
 function screenTagPick(v) {
   const sel = state.tagPick, tags = [...state.data.tags].sort(byName);
   const card = (t) => `<label class="tcard pcard"><input type="checkbox" data-pick="${esc(t.id)}" ${sel.has(t.id) ? "checked" : ""}>
-    <span class="pname">${esc(t.name)}</span><small>${esc(__("{n} transaction(s)", { n: useCount(t.id) }))}${t.limitMinor !== undefined ? ` · ${esc(__("Budget"))}` : ""}</small></label>`;
+    <span class="pname">${esc(t.name)}</span><small>${esc(__("{n} transaction(s)", { n: useCount(t.id) }))}${t.limitMinor !== undefined ? ` · ${esc(isIncomeBudget(t) ? __("Income target") : __("Budget"))}` : ""}</small></label>`;
   v.innerHTML = `<div class="panel pickhead"><div><h3 id="pickTitle" tabindex="-1">${esc(__("Choose the tags to merge"))}</h3><small>${esc(__("Sorted by name; counts are all transactions."))}</small></div>
     <button type="button" class="smallbtn" id="pickCancel">${esc(__("Cancel"))}</button></div>
     <fieldset class="tgrid picking" aria-labelledby="pickTitle">${tags.map(card).join("")}</fieldset>
@@ -1902,7 +1946,7 @@ function openMergeDialog(ids) {
   const order = ids.map(tagById).filter(Boolean).sort(byName);
   let target = order.slice().sort((a, b) => useCount(b.id) - useCount(a.id))[0].id, budgetFrom = "", nameEdited = false, preview = null, seq = 0;
   const radio = (t) => `<label class="mrow"><input type="radio" name="target" value="${esc(t.id)}" ${t.id === target ? "checked" : ""}>
-    <b>${esc(t.name)}</b><small>${esc(__("{n} transaction(s)", { n: useCount(t.id) }))}${t.limitMinor !== undefined ? ` · ${esc(__("Budget"))}` : ""}</small></label>`;
+    <b>${esc(t.name)}</b><small>${esc(__("{n} transaction(s)", { n: useCount(t.id) }))}${t.limitMinor !== undefined ? ` · ${esc(isIncomeBudget(t) ? __("Income target") : __("Budget"))}` : ""}</small></label>`;
   openDialog(__("Merge {n} tags", { n: ids.length }), `<form id="dialogForm" class="mergeform">
     <fieldset class="mpick wide"><legend>${esc(__("Keep which tag (the others merge into it)"))}</legend>${order.map(radio).join("")}</fieldset>
     ${field("Name after merging", `<input name="name" required maxlength="100" value="${esc(tagById(target).name.trim())}">`, "wide")}
@@ -1941,11 +1985,12 @@ function openMergeDialog(ids) {
     const kept = b.outcome === "target" ? tagById(target) : b.outcome === "source" ? tagById(b.from) : null;
     let budgetHTML = "";
     if (kept) {
-      // net, as the server counts it: tagged income (a refund, a shared cost paid back) takes off spending (ADR 0021)
-      const spent = live.filter((t) => t.currency === kept.currency && t.date >= kept.periodStart && t.date <= kept.periodEnd)
-        .reduce((n, t) => n - (netDelta(t, kept) || 0), 0);
+      // net, as the server counts it: tagged income (a refund, a shared cost paid back) takes off spending (ADR 0021);
+      // an income target counts the other way round (ADR 0032)
+      const income = isIncomeBudget(kept), net = live.filter((t) => t.currency === kept.currency && t.date >= kept.periodStart && t.date <= kept.periodEnd)
+        .reduce((n, t) => n + (netDelta(t, kept) || 0), 0), spent = income ? net : -net;
       const pct = kept.limitMinor > 0 ? spent / kept.limitMinor * 100 : 0;
-      budgetHTML = `<span class="bamount"><b>${fmt(spent, kept.currency)}</b> <small>${esc(__("of {limit}", { limit: fmt(kept.limitMinor, kept.currency) }))}</small></span>${bar(pct, barCls(pct))}<small>${esc(budgetPeriodText(kept, true))}</small>`;
+      budgetHTML = `<span class="bamount"><b>${fmt(spent, kept.currency)}</b> <small>${esc(income ? __("of target {limit}", { limit: fmt(kept.limitMinor, kept.currency) }) : __("of {limit}", { limit: fmt(kept.limitMinor, kept.currency) }))}</small></span>${bar(pct, income ? (pct >= 100 ? "in" : "") : barCls(pct))}<small>${esc(budgetPeriodText(kept, true))}</small>`;
     }
     $("#mPreview").innerHTML = `<div class="tcard ccard mprev"><span class="thead"><b>${esc(name)}</b><small>${esc(__("{n} transaction(s) in all", { n: p.transactions }))}</small></span>${budgetHTML}
       <span class="tfoot">${netHTML(tagNet(inP, kept))}<small>${esc(__(TAG_NOW_L[per.mode]))}</small></span></div>`;
@@ -3454,16 +3499,21 @@ function calendarStart(cycle, iso) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 const moneyField = (label, name, minor, cur, cls) => field(label, `<span class="moneyrow"><select name="${name}Cur" aria-label="${esc(__("Currency"))}">${currencyOptions(cur)}</select><input name="${name}" type="number" step="any" min="0.01" value="${minor != null ? decimal(minor, cur) : ""}"></span>`, cls);
-// What a tag is: a category, or a budget (a category with a limit, ADR 0004).
-const TAGROLE_L = { category: N_("Category"), budget: N_("Budget") };
-const tagRole = (t) => (t.limitMinor !== undefined ? "budget" : "category");
-// kind: "category", or "budget" (a category with a limit: an existing one, or a new one).
-// Only editing offers Type, to turn one into the other.
+// What a tag is: a category, a budget (a category with a limit, ADR 0004) or an income target (a budget that counts
+// income, a target to reach, ADR 0032). Type is the one choice; the API keeps a budget's kind in budgetKind.
+const TAGROLE_L = { category: N_("Category"), budget: N_("Budget"), income: N_("Income target") };
+const tagRole = (t) => (t.limitMinor === undefined ? "category" : isIncomeBudget(t) ? "income" : "budget");
+// kind: the Type a new tag starts as, "category", "budget" or "income" (Add category, Add budget, Add income target).
+// A new budget or income target can go on an existing category (Category) or a new one.
 function openTagDialog(kind, editId) {
   const t = editId ? state.data.tags.find((x) => x.id === editId) : null;
-  const newBudget = !t && kind === "budget", free = state.data.tags.filter((x) => x.limitMinor === undefined);
+  const free = state.data.tags.filter((x) => x.limitMinor === undefined);
   const cur = (t && t.currency) || defCur();
-  const hasBudget = !!(t && t.limitMinor !== undefined), role = t ? tagRole(t) : newBudget ? "budget" : "category";
+  const hasBudget = !!(t && t.limitMinor !== undefined), role = t ? tagRole(t) : TAGROLE_L[kind] ? kind : "category";
+  // the title and the submit button follow Type
+  const titleFor = (r) => (t ? { category: __("Edit category"), budget: __("Edit budget"), income: __("Edit income target") }[r]
+    : { category: __("New category"), budget: __("New budget"), income: __("New income target") }[r]);
+  const submitFor = (r) => (t ? __("Save changes") : { category: __("Add category"), budget: __("Add budget"), income: __("Add income target") }[r]);
   const roleOpts = Object.keys(TAGROLE_L).map((r) => `<option value="${r}" ${r === role ? "selected" : ""}>${esc(__(TAGROLE_L[r]))}</option>`).join("");
   const cyc = (t && t.cycle) || "monthly", every = (t && t.cycleEvery) || 1;
   // the month this period starts in: Limit is its entry in the amount by month (ADR 0030)
@@ -3471,11 +3521,11 @@ function openTagDialog(kind, editId) {
   const preset = !hasBudget ? "monthly:1" : cyc === "range" ? "range" : BUDGET_PRESETS.some(([c, n]) => c === cyc && n === every) ? `${cyc}:${every}` : "custom";
   const presetOpts = BUDGET_PRESETS.map(([c, n]) => `<option value="${c}:${n}" ${preset === `${c}:${n}` ? "selected" : ""}>${esc(cycleName(c, n))}</option>`).join("")
     + `<option value="custom" ${preset === "custom" ? "selected" : ""}>${esc(__("Custom…"))}</option><option value="range" ${preset === "range" ? "selected" : ""}>${esc(__("Date range"))}</option>`;
-  openDialog(t ? (hasBudget ? __("Edit budget") : __("Edit category")) : newBudget ? __("New budget") : __("New category"), dialogForm(
-    (newBudget ? field("Category", `<select name="catId">${free.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")}<option value="">${esc(__("New category"))}</option></select>`) : "") +
-    (t ? field("Type", `<select name="role">${roleOpts}</select>`) : `<input type="hidden" name="role" value="${esc(role)}">`) +
+  openDialog(titleFor(role), dialogForm(
+    field("Type", `<select name="role">${roleOpts}</select>`) +
+    (!t ? field("Category", `<select name="catId">${free.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")}<option value="">${esc(__("New category"))}</option></select>`, "f-into") : "") +
     field("Name", `<input name="name" required maxlength="100" placeholder="${esc(__("Food"))}" value="${t ? esc(t.name) : ""}">`, "f-name") +
-    moneyField(N_("Limit"), "limit", t && t.limitMinor, cur, "f-budget") +
+    moneyField(N_("Limit"), "limit", t && t.limitMinor, cur, "f-budget f-limit") +
     field(N_("Period"), `<select name="preset">${presetOpts}</select>`, "f-budget") +
     // a monthly budget's amount by month (ADR 0030): one summary line; Manage opens the list. Limit is this period's entry.
     `<div class="amtsum wide f-budget f-monthly" id="amtSum"></div>` +
@@ -3486,13 +3536,13 @@ function openTagDialog(kind, editId) {
     // transfers between own accounts with this tag count toward the budget only when asked (ADR 0029)
     `<label class="checkrow f-budget wide"><input type="checkbox" name="countTransfers"${t && t.countTransfers ? " checked" : ""}><span>${esc(__("Count transfers between own accounts"))}</span></label>` +
     noteField(t && t.memo, __("What this category includes or leaves out…"), "f-note"),
-    t ? __("Save changes") : newBudget ? __("Add budget") : __("Add category")));
+    submitFor(role)));
   const form = $("#dialogForm"), el = form.elements;
   // the amount by month of a monthly budget (ADR 0030): edited here, sent in full when there is one
   let amts = t && hasBudget && hasAmountHistory(t.cycle) ? (t.amounts || []).map((a) => ({ from: a.from, amountMinor: a.amountMinor })) : [];
   let amtCur = cur;
   const curKey = amtKey;
-  const monthly = () => el.role.value === "budget" && (/^monthly:/.test(el.preset.value) || (el.preset.value === "custom" && el.unit.value === "monthly"));
+  const monthly = () => el.role.value !== "category" && (/^monthly:/.test(el.preset.value) || (el.preset.value === "custom" && el.unit.value === "monthly"));
   // the summary line in the form, and the Manage dialog's rows while it is open
   const drawAmts = () => {
     $("#amtSum").innerHTML = amountSummaryHTML(amts, amtCur);
@@ -3556,27 +3606,35 @@ function openTagDialog(kind, editId) {
   });
   drawAmts();
   const sync = () => {
-    const budget = el.role.value === "budget", pre = el.preset.value;
+    const r = el.role.value, budget = r !== "category", pre = el.preset.value;
     // hidden fields are disabled too, so they are neither validated nor submitted
     const show = (cls, on) => form.querySelectorAll(cls).forEach((x) => { x.hidden = !on; x.querySelectorAll("input,select,textarea").forEach((c) => { c.disabled = !on; }); });
-    show(".f-name,.f-note", !newBudget || !el.catId.value);
+    // a new budget or income target goes on an existing category or a new one; a new category is always new
+    show(".f-into", !t && budget);
+    show(".f-name,.f-note", t || !budget || !el.catId.value);
     show(".f-budget", budget);
     show(".f-custom", budget && pre === "custom");
     show(".f-anchor", budget && pre !== "range");
     show(".f-range", budget && pre === "range");
     show(".f-monthly", monthly());
     el.limit.required = budget; el.rangeStart.required = el.rangeEnd.required = budget && pre === "range";
+    // an income target's amount is its Target (ADR 0032)
+    const text = (x, v) => { if (x) x.textContent = v; };
+    text(form.querySelector(".f-limit>span"), r === "income" ? __("Target") : __("Limit"));
+    text($("#dialogTitle"), titleFor(r));
+    text(form.querySelector("button[type=submit]"), submitFor(r));
   };
   ["role", "preset", "catId", "unit"].forEach((n) => el[n] && el[n].addEventListener("change", sync));
   sync();
   onSubmit(form, async (e) => {
     const f = Object.fromEntries(new FormData(e.target).entries());
-    const into = newBudget && f.catId ? free.find((x) => x.id === f.catId) : null; // a budget on an existing category
+    const budget = f.role !== "category";
+    const into = !t && budget && f.catId ? free.find((x) => x.id === f.catId) : null; // a budget on an existing category
     // a budget added to an existing category keeps that category's note (its field is hidden then)
     const body = { name: into ? into.name : f.name.trim(), memo: into ? into.memo || "" : f.memo || "" };
-    if (f.role === "budget") {
+    if (budget) {
       body.currency = f.limitCur; body.limitMinor = toMinor(f.limit, f.limitCur);
-      body.countTransfers = f.countTransfers === "on";
+      body.countTransfers = f.countTransfers === "on"; body.budgetKind = f.role === "income" ? "income" : "spending";
       if (f.preset === "range") Object.assign(body, { cycle: "range", cycleStart: f.rangeStart, cycleEnd: f.rangeEnd });
       else {
         const [cycle, n] = f.preset === "custom" ? [f.unit, parseInt(f.every, 10) || 1] : [f.preset.split(":")[0], parseInt(f.preset.split(":")[1], 10)];
@@ -3587,8 +3645,9 @@ function openTagDialog(kind, editId) {
       }
     }
     try {
-      if (t || into) { await put("/api/tags/" + (t || into).id, body); msg(into ? __("Budget added.") : __("Tag updated.")); }
-      else { await post("/api/tags", body); msg(newBudget ? __("Budget added.") : __("Category added.")); }
+      const added = f.role === "income" ? __("Income target added.") : __("Budget added.");
+      if (t || into) { await put("/api/tags/" + (t || into).id, body); msg(into ? added : __("Tag updated.")); }
+      else { await post("/api/tags", body); msg(budget ? added : __("Category added.")); }
       $("#dialog").close(); await load();
     } catch (err) { errMsg(err); }
   });
@@ -3697,7 +3756,7 @@ function allNotifications() {
     body: __("Waiting for confirmation · {date} · {amount}", { date: dayLabel(t.date), amount: amountText(t) }),
     open: () => openEditTxn(t.id),
   }));
-  d.tags.filter((t) => t.limitMinor > 0).forEach((t) => {
+  d.tags.filter((t) => t.limitMinor > 0 && !isIncomeBudget(t)).forEach((t) => { // an income target raises no alert (ADR 0032)
     const pct = Math.round(t.spentMinor / t.limitMinor * 100), body = __("{spent} of {limit} spent · {period}", { spent: fmt(t.spentMinor, t.currency), limit: fmt(t.limitMinor, t.currency), period: periodLabel({ start: t.periodStart, end: t.periodEnd }) });
     // keyed by period, so a dismissed alert comes back when the next period runs over
     if (t.spentMinor > t.limitMinor) out.push({ key: `budget-over:${t.id}:${t.periodStart}`, rank: 1, level: "over", icon: noteIcon("warn"), title: __("{name} is over budget", { name: t.name }), body, open: () => openTagDialog(null, t.id) });

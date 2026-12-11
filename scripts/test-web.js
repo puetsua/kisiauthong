@@ -536,6 +536,99 @@ test("budget card (#97): days left beside what is left, no per-day amount; start
   }
 });
 
+test("income targets (ADR 0032): green at or above the target, never the over-budget colours; their own table, section and toggle", () => {
+  const target = (id, name, spent, extra = {}) => ({ id, name, currency: "TWD", limitMinor: 6500000, cycle: "monthly", cycleStart: "", cycleEnd: "",
+    periodStart: "2026-11-01", periodEnd: "2026-11-30", spentMinor: spent, remainingMinor: 6500000 - spent, budgetKind: "income", ...extra });
+  const below = target("i-pay", "Salary", 5600000), above = target("i-side", "Side job", 6800000), exact = target("i-rent", "Rent in", 6500000);
+  const spend = { id: "b-food", name: "Food", currency: "TWD", limitMinor: 800000, cycle: "monthly", periodStart: "2026-11-01", periodEnd: "2026-11-30",
+    spentMinor: 900000, remainingMinor: -100000, budgetKind: "spending" };
+  const foot = (html) => html.slice(html.indexOf('class="tfoot"'));
+  const data = t.state.data, saved = data.tags;
+  try {
+    // below the target: the plain accent bar, what is still to come and the share reached
+    let html = strip(t.budgetCard(below));
+    assert.match(html, /class="tcard bcard icard"/);
+    assert.match(html, /<b>TWD 56,000<\/b> <small>of target TWD 65,000<\/small>/);
+    assert.match(html, /<i class="" style="width:86\.15384615384616%">/);
+    assert.match(foot(html), /<span class="">TWD 9,000 to go · 86%<\/span> <small class="bwhen">· 13 day\(s\) left<\/small>/);
+    // at and above: income green (.in), never over / warn
+    html = strip(t.budgetCard(above));
+    assert.match(html, /class="tcard bcard icard reached"/);
+    assert.match(html, /<i class="in" style="width:100%">/);
+    assert.match(foot(html), /<span class="in">TWD 3,000 above target · 105%<\/span>/);
+    assert.doesNotMatch(html, /over|warn|neg/);
+    assert.match(foot(strip(t.budgetCard(exact))), /<span class="in">Target reached · 100%<\/span>/);
+    // a spending budget is unchanged
+    assert.match(strip(t.budgetCard(spend)), /class="tcard bcard over"[\s\S]*TWD 1,000 over/);
+    t.setLang("zh-TW");
+    assert.match(foot(strip(t.budgetCard(below))), /還差 TWD 9,000 · 86%/);
+    assert.match(foot(strip(t.budgetCard(above))), /超出目標 TWD 3,000 · 105%/);
+    assert.match(strip(t.budgetCard(below)), /／目標 TWD 65,000/);
+    t.setLang("en");
+
+    // the widget: spending budgets first, then the targets under their own heading with their own column names
+    data.tags = [below, spend, above];
+    const widget = strip(t.widgetBody("budgets", {}));
+    const desk = widget.slice(0, widget.indexOf('<div class="wphone">')), phone = widget.slice(widget.indexOf('<div class="wphone">'));
+    for (const part of [desk, phone]) {
+      const i = part.indexOf('<h4 class="bsub">Income targets</h4>');
+      assert.ok(i > part.indexOf("Food") && part.indexOf("Food") > 0, "spending first, then the heading");
+      assert.ok(part.indexOf("Salary") > i && part.indexOf("Side job") > i, "targets below it");
+    }
+    const incTable = desk.slice(desk.indexOf("bsub"));
+    assert.match(incTable, /Income target[\s\S]*Received[\s\S]*To go/, "the targets' column names");
+    assert.doesNotMatch(incTable, /Spent|Remaining/);
+    assert.match(incTable, /<span class="amt in">\+TWD 3,000<\/span>/, "above the target: what came in past it, in income green");
+    assert.match(incTable, /<i class="in" style="width:100%">/);
+    // only spending budgets: no heading
+    data.tags = [spend];
+    assert.doesNotMatch(t.widgetBody("budgets", {}), /bsub/);
+
+    // the Tags page: a section of their own between Budgets and Categories, with its add tile
+    data.tags = [below, spend, above, { id: "c-misc", name: "Misc", currency: "" }];
+    const tagsPage = () => { const v = view(); v.insertAdjacentHTML = (where, h) => { v.innerHTML = h + v.innerHTML; }; t.screenTags(v); return v.innerHTML; };
+    html = tagsPage();
+    const iB = html.indexOf("<h3>Budgets</h3>"), iT = html.indexOf("<h3>Income targets</h3>"), iC = html.indexOf("<h3>Categories</h3>");
+    assert.ok(iB >= 0 && iB < iT && iT < iC, "Budgets, Income targets, Categories");
+    assert.ok(html.indexOf("Food") < iT && html.indexOf("Salary") > iT && html.indexOf("Salary") < iC);
+    assert.match(html, /id="newTarget"><span aria-hidden="true">\+<\/span>Add income target</);
+    data.tags = [spend];
+    assert.doesNotMatch(tagsPage(), /Income targets|newTarget/, "no section without one");
+
+    // the dialog: Type has Category, Budget and Income target, no Tracks row; each Add starts on its own Type, and
+    // Income target names the amount Target
+    const body = () => $el("#dialogBody").innerHTML;
+    // the fake DOM's form controls are stubs: the Type a dialog opens with is its selected option
+    const role = () => (body().match(/<option value="(\w+)" selected>/) || [])[1];
+    const submit = () => (body().match(/<button class="primarybtn big" type="submit">([^<]*)<\/button>/) || [])[1];
+    t.openTagDialog("budget");
+    assert.match(body(), /<select name="role"><option value="category" >Category<\/option><option value="budget" selected>Budget<\/option><option value="income" >Income target<\/option><\/select>/);
+    assert.doesNotMatch(body(), /Tracks|bkind/, "no Tracks row");
+    assert.strictEqual(submit(), "Add budget");
+    t.openTagDialog("income");
+    assert.strictEqual(role(), "income");
+    assert.strictEqual(submit(), "Add income target");
+    t.openTagDialog("category");
+    assert.strictEqual(role(), "category");
+    assert.strictEqual(submit(), "Add category");
+    data.tags = [below, spend, { id: "c-misc", name: "Misc", currency: "" }];
+    t.openTagDialog(null, "i-pay");
+    assert.strictEqual(role(), "income", "editing an income target");
+    t.openTagDialog(null, spend.id);
+    assert.strictEqual(role(), "budget", "editing a budget");
+    t.openTagDialog(null, "c-misc");
+    assert.strictEqual(role(), "category", "editing a category");
+    t.setLang("zh-TW");
+    t.openTagDialog("income");
+    assert.match(body(), /<option value="income" selected>收入目標<\/option>/);
+    assert.doesNotMatch(body(), /追蹤/);
+    assert.strictEqual(submit(), "新增收入目標");
+  } finally {
+    t.setLang("en");
+    data.tags = saved;
+  }
+});
+
 test("notes (#42): the account and tag forms have a Note field, 4000 characters at most", () => {
   const body = () => $el("#dialogBody").innerHTML;
   acc.memo = "Ends in 0000 & \"fake\"";

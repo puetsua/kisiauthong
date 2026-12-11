@@ -185,6 +185,9 @@ func (b *Book) prepareTag(t *Tag, prev *Tag) error {
 		v := t.Amounts[len(t.Amounts)-1].AmountMinor
 		t.LimitMinor = &v
 	}
+	if t.BudgetKind == "" && prev != nil { // a client that does not send the kind keeps it (ADR 0032)
+		t.BudgetKind = prev.BudgetKind
+	}
 	if err := normalizeTag(t); err != nil {
 		return err
 	}
@@ -299,6 +302,7 @@ func budgetFields(d *Data, t Tag, ref, today string) map[string]interface{} {
 		"limitMinor": at.Limit, "cycle": t.Cycle, "cycleEvery": max(t.CycleEvery, 1), "cycleStart": t.CycleStart, "cycleEnd": t.CycleEnd,
 		"periodStart": at.Start, "periodEnd": at.End, "spentMinor": at.Spent, "remainingMinor": at.Remain,
 	}
+	m["budgetKind"] = budgetKindOf(t) // spending or income (ADR 0032)
 	if t.CountTransfers {
 		m["countTransfers"] = true // ADR 0029
 	}

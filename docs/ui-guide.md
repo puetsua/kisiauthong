@@ -218,7 +218,11 @@ Check every UI change at 390×844 and 360 wide as well as on desktop.
   budget card ends with one line: what is left (or over), then, lighter, the
   days left in the period, or its start date before it starts and its end
   date once it has ended (`剩 TWD 631 · 還有 7 天`); no per-day amount
-  (issue #97). The
+  (issue #97). An income target's card (`.icard`, ADR 0032) reads
+  "received of target", then what is still to come and the share reached
+  (`還差 TWD 9,000 · 86%`); at or above the target the amount, bar and line
+  use `--amt-in` ("超出目標 TWD 3,000" / "已達成目標"), never `--red` or
+  `--amber`, and it has no pace colour. The
   Accounts and Reserves pages start with their cards, with no summed total
   above them.
 - **Record pages** (a category: `#tag?id=…&range=month&at=2026-10-01`, a
@@ -356,6 +360,16 @@ Check every UI change at 390×844 and 360 wide as well as on desktop.
   running ones, summary "Ended (n)" (已結束 (n)), 40px tall. It is closed by
   default; the browser remembers the last choice (`localStorage`) for every
   such list. With no ended budget there is no section.
+- **Income targets** (ADR 0032): the Tags page lists them in their own
+  Income targets (收入目標) section between Budgets and Categories, only
+  when there is one, with an Add income target tile. The Budgets widget puts
+  them after the spending budgets under an `h4.bsub` heading, in a table of
+  their own: the widget's columns with a target's names (Income target,
+  Received, Reached, Target, To go; above the target To go is `+amount` in
+  `--amt-in`). The tag form's Type (類型) has Category, Budget and Income
+  target (分類、預算、收入目標), first in the form, with no separate
+  Spending/Income switch; each Add opens it on its own Type. Income target
+  names the amount Target and changes the title and the submit button.
 - **Amount by month** (issue #151, ADR 0030): the budget form of a monthly
   budget keeps Limit as the current period's amount and, after Period, one
   line (`.amtsum`) so the form does not grow with the history:

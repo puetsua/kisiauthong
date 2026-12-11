@@ -1678,7 +1678,7 @@ components:
         tagId: { type: string }
     Tag:
       type: object
-      description: A category; a budget when it has limitMinor (ADR 0004).
+      description: A category; a budget when it has limitMinor (ADR 0004), tracking spending or income (ADR 0032).
       required: [name]
       properties:
         id: { type: string, readOnly: true }
@@ -1690,7 +1690,17 @@ components:
         cycleEnd: { type: string, format: date, description: Range budgets only. }
         currency: { type: string, pattern: "^[A-Z]{3}$", description: "A budget's currency; required with limitMinor." }
         memo: { type: string, maxLength: 4000 }
-        countTransfers: { type: boolean, default: false, description: "With a budget: transfers between own accounts that carry the tag count as spending (ADR 0029). Dropped when the tag has no budget." }
+        countTransfers: { type: boolean, default: false, description: "With a budget: transfers between own accounts that carry the tag count, as spending in a spending budget and as income in an income budget (ADR 0029, 0032). Dropped when the tag has no budget." }
+        budgetKind:
+          type: string
+          enum: [spending, income]
+          description: >-
+            With a budget: what it tracks (ADR 0032). A spending budget's
+            limitMinor is a limit for net tagged spending; an income budget's
+            is a target for net tagged income (tagged income less tagged
+            spending). Defaults to spending for a new budget; a PUT that leaves
+            it out keeps the stored kind. Left out on output when the tag has
+            no budget.
         amounts:
           type: array
           description: >-
@@ -1710,7 +1720,7 @@ components:
         amountMinor: { type: integer, format: int64, exclusiveMinimum: 0 }
     TagBudget:
       type: object
-      required: [tagId, currency, today, limitMinor, cycle, cycleEvery, periodStart, periodEnd, spentMinor, remainingMinor]
+      required: [tagId, currency, today, limitMinor, budgetKind, cycle, cycleEvery, periodStart, periodEnd, spentMinor, remainingMinor]
       properties:
         tagId: { type: string }
         currency: { type: string }
@@ -1722,8 +1732,9 @@ components:
         cycleEnd: { type: string }
         periodStart: { type: string, format: date }
         periodEnd: { type: string, format: date }
-        spentMinor: { type: integer, format: int64, description: "Net spending in the period up to today (ADR 0021, 0029)." }
-        remainingMinor: { type: integer, format: int64 }
+        budgetKind: { type: string, enum: [spending, income], description: "What the budget tracks (ADR 0032)." }
+        spentMinor: { type: integer, format: int64, description: "What the budget counts in the period up to today: net spending for a spending budget (ADR 0021, 0029), net income received for an income budget (ADR 0032)." }
+        remainingMinor: { type: integer, format: int64, description: "limitMinor − spentMinor: left to spend, or for an income budget still to come (negative above the target)." }
         countTransfers: { type: boolean }
         amounts:
           type: array
@@ -1748,9 +1759,10 @@ components:
           items: { $ref: "#/components/schemas/BudgetAmount" }
         periodStart: { type: string, format: date }
         periodEnd: { type: string, format: date }
-        spentMinor: { type: integer, format: int64, description: "Net spending in the current period (ADR 0021); with countTransfers, tagged transfers between own accounts too (ADR 0029)." }
+        budgetKind: { type: string, enum: [spending, income], description: "With a budget: what it tracks (ADR 0032)." }
+        spentMinor: { type: integer, format: int64, description: "What the budget counts in the current period: net spending for a spending budget (ADR 0021), net income received for an income budget (ADR 0032); with countTransfers, tagged transfers between own accounts too (ADR 0029)." }
         countTransfers: { type: boolean, description: "Present (true) when the budget counts transfers between own accounts (ADR 0029)." }
-        remainingMinor: { type: integer, format: int64 }
+        remainingMinor: { type: integer, format: int64, description: "limitMinor − spentMinor; for an income budget what is still to come, negative above the target." }
     Reserve:
       type: object
       required: [name, currency]

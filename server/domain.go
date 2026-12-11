@@ -205,21 +205,26 @@ func (d *Data) countsToward(tagID, cur string) bool {
 	return tag != nil && (tag.Currency == "" || tag.Currency == cur)
 }
 
-// BudgetSpent is the net spending linked to the tag in the tag's currency,
-// with a date in [start, end] (inclusive YYYY-MM-DD; see BudgetPeriod):
-// posted spending (own account -> external) minus posted income (external
-// -> own account, e.g. a refund or a shared cost paid back) carrying the same
-// tag (ADR 0021). It is not floored, so more income than spending gives a
-// negative amount. Transfers between own accounts count, as spending, only when
-// the tag is set to count them (CountTransfers, off by default; ADR 0029).
-// Scheduled transactions (dated after today) count once they post.
+// BudgetSpent is what a budget counts: for a spending budget the net spending
+// linked to the tag in the tag's currency, with a date in [start, end]
+// (inclusive YYYY-MM-DD; see BudgetPeriod): posted spending (own account ->
+// external) minus posted income (external -> own account, e.g. a refund or a
+// shared cost paid back) carrying the same tag (ADR 0021). It is not floored,
+// so more income than spending gives a negative amount. Transfers between own
+// accounts count only when the tag is set to count them (CountTransfers, off by
+// default; ADR 0029). Scheduled transactions (dated after today) count once
+// they post.
+//
+// An income budget (ADR 0032) counts the mirror image, the net income
+// received: tagged income minus tagged spending (money paid back, a clawback),
+// and counted transfers add to what was received.
 func (d *Data) BudgetSpent(tagID, start, end, today string) int64 {
 	if today < end {
 		end = today
 	}
-	internal := false
+	internal, income := false, false
 	if tag := d.tagByID(tagID); tag != nil {
-		internal = tag.CountTransfers
+		internal, income = tag.CountTransfers, budgetKindOf(*tag) == BudgetIncome
 	}
 	linked := map[string]bool{}
 	for _, tt := range d.TransactionTags {
@@ -227,21 +232,24 @@ func (d *Data) BudgetSpent(tagID, start, end, today string) int64 {
 			linked[tt.TransactionID] = true
 		}
 	}
-	var total int64
+	var out, in, moved int64
 	for _, t := range d.Transactions {
 		if t.State != "posted" || !linked[t.ID] || t.Date < start || t.Date > end || !d.countsToward(tagID, t.Currency) {
 			continue
 		}
 		switch {
 		case d.IsSpending(t):
-			total += t.AmountMinor
+			out += t.AmountMinor
 		case d.IsIncome(t):
-			total -= t.AmountMinor
+			in += t.AmountMinor
 		case internal && d.IsInternal(t):
-			total += t.AmountMinor
+			moved += t.AmountMinor // counts in the budget's own direction
 		}
 	}
-	return total
+	if income {
+		return in - out + moved
+	}
+	return out - in + moved
 }
 
 // TagSpend is posted expense in one currency for one category tag; TagID ""
