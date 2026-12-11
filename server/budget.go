@@ -94,6 +94,33 @@ func BudgetPeriod(t Tag, ref string) (start, end string) {
 	}
 }
 
+// Budget kinds (ADR 0032): a spending budget is a limit not to go over; an income budget is a
+// target to reach. Both count the same tagged transactions with opposite signs.
+const (
+	BudgetSpending = "spending"
+	BudgetIncome   = "income"
+)
+
+// budgetKindOf is a tag's budget kind: "" without a budget, else spending unless it says income.
+func budgetKindOf(t Tag) string {
+	switch {
+	case t.LimitMinor == nil:
+		return ""
+	case t.BudgetKind == BudgetIncome:
+		return BudgetIncome
+	default:
+		return BudgetSpending
+	}
+}
+
+// budgetKindCol is the stored budget_kind: a tag without a budget keeps the column's default.
+func budgetKindCol(t Tag) string {
+	if k := budgetKindOf(t); k != "" {
+		return k
+	}
+	return BudgetSpending
+}
+
 // normalizeTag validates a tag: a category, a budget when it has a limit (ADR 0004, 0013).
 func normalizeTag(t *Tag) error {
 	if err := validMemo(&t.Memo); err != nil {
@@ -102,11 +129,18 @@ func normalizeTag(t *Tag) error {
 	t.Currency = normCurrency(t.Currency)
 	{
 		if t.LimitMinor == nil {
-			t.Cycle, t.CycleEvery, t.CycleStart, t.CycleEnd, t.Currency, t.CountTransfers = "", 0, "", "", "", false
+			t.Cycle, t.CycleEvery, t.CycleStart, t.CycleEnd, t.Currency, t.CountTransfers, t.BudgetKind = "", 0, "", "", "", false, ""
 			return nil
 		}
 		if *t.LimitMinor <= 0 {
 			return fmt.Errorf("budget limit must be more than zero")
+		}
+		switch t.BudgetKind {
+		case "", BudgetSpending:
+			t.BudgetKind = BudgetSpending
+		case BudgetIncome:
+		default:
+			return fmt.Errorf("budgetKind must be spending or income")
 		}
 		if !currencyRe.MatchString(t.Currency) {
 			return fmt.Errorf("a budget needs a 3-letter currency code")

@@ -318,10 +318,11 @@ func init() {
 			"icon":           str("Optional icon name: wallet, bank, card, piggy, chart, loan, phone"),
 			"note":           str("Optional free-text note for the user's own records, up to 4000 characters"),
 		}, "name"), toolCreateAccount},
-		{"create_tag", "Create a category, optionally with a budget.", ScopeTags, obj(map[string]interface{}{
+		{"create_tag", "Create a category, optionally with a budget: a spending limit, or an income target.", ScopeTags, obj(map[string]interface{}{
 			"name":           str("Name"),
 			"currency":       str("ISO 4217 code of the budget"),
-			"budget":         num("Budget per period, decimal"),
+			"budget":         num("Budget per period, decimal: the spending limit, or the income target"),
+			"budgetKind":     enum("With a budget: what it tracks (spending by default). An income target counts tagged income less tagged spending", "spending", "income"),
 			"period":         enum("Budget period (monthly by default)", "daily", "weekly", "monthly", "yearly"),
 			"periodEvery":    integer("Budget period length in periods, e.g. 2 with weekly for every two weeks"),
 			"note":           str("Optional free-text note for the user's own records, up to 4000 characters"),
@@ -428,7 +429,11 @@ func toolListTags(b *Book, raw json.RawMessage) (map[string]interface{}, error) 
 			at := b.data.BudgetAt(t, ref, today) // with the amount in effect for that period (ADR 0030)
 			bud := map[string]interface{}{"limit": money(at.Limit, t.Currency), "spent": money(at.Spent, t.Currency),
 				"remaining": money(at.Remain, t.Currency), "period": t.Cycle, "periodEvery": max(t.CycleEvery, 1),
-				"periodStart": at.Start, "periodEnd": at.End, "countsTransfers": t.CountTransfers}
+				"periodStart": at.Start, "periodEnd": at.End, "countsTransfers": t.CountTransfers, "kind": budgetKindOf(t)}
+			if budgetKindOf(t) == BudgetIncome { // a target: what came in, and what is still to come (negative above it)
+				delete(bud, "spent")
+				bud["received"] = money(at.Spent, t.Currency)
+			}
 			if len(t.Amounts) > 0 {
 				hist := []map[string]interface{}{}
 				for _, a := range t.Amounts {
@@ -921,6 +926,7 @@ func toolCreateTag(b *Book, raw json.RawMessage) (map[string]interface{}, error)
 	in, err := args[struct {
 		Name, Currency, Period, Note string
 		Budget                       json.Number
+		BudgetKind                   string
 		PeriodEvery                  int
 		CountTransfers               bool
 	}](raw)
@@ -928,7 +934,7 @@ func toolCreateTag(b *Book, raw json.RawMessage) (map[string]interface{}, error)
 		return nil, err
 	}
 	t := Tag{ID: newID("tag"), Name: strings.TrimSpace(in.Name), Currency: normCurrency(in.Currency),
-		Cycle: in.Period, CycleEvery: in.PeriodEvery, Memo: in.Note, CountTransfers: in.CountTransfers}
+		Cycle: in.Period, CycleEvery: in.PeriodEvery, Memo: in.Note, CountTransfers: in.CountTransfers, BudgetKind: in.BudgetKind}
 	if t.Name == "" {
 		return nil, fmt.Errorf("name required")
 	}

@@ -535,6 +535,10 @@ html[data-width="full"] .drawer{width:calc(100vw - 24px)}
 .bcard.over .bamount b{color:var(--red)}
 .tfoot{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;font-weight:600;font-size:.92rem}
 .tfoot .neg{color:var(--red)}
+/* an income target (ADR 0032): green only at or above the target, never the over-budget red or amber */
+.icard.reached .bamount b,.tfoot .in{color:var(--amt-in)}
+.bsub{margin:16px 0 8px;font-size:.92rem;font-weight:600;color:var(--muted)}.wdesk>.bsub:first-child,.wphone>.bsub:first-child{margin-top:0}
+.bkind .seg{margin-top:6px}
 .tfoot .bwhen{font-weight:400;white-space:nowrap}
 .ccard{gap:14px}
 .amt{font-variant-numeric:tabular-nums;font-weight:600}.amt.in{color:var(--amt-in)}.amt.zero{color:var(--muted)}

@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS tags%[1]s (
   user_id TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, limit_minor INTEGER,
   cycle TEXT NOT NULL DEFAULT '', cycle_every INTEGER NOT NULL DEFAULT 0, cycle_start TEXT NOT NULL DEFAULT '',
   cycle_end TEXT NOT NULL DEFAULT '', currency TEXT NOT NULL DEFAULT '', memo TEXT NOT NULL DEFAULT '',
-  count_transfers INTEGER NOT NULL DEFAULT 0,
+  count_transfers INTEGER NOT NULL DEFAULT 0, budget_kind TEXT NOT NULL DEFAULT 'spending',
   PRIMARY KEY(user_id, id));
 CREATE TABLE IF NOT EXISTS transaction_tags%[1]s (
   user_id TEXT NOT NULL, transaction_id TEXT NOT NULL, tag_id TEXT NOT NULL, PRIMARY KEY(user_id, transaction_id, tag_id));
@@ -186,6 +186,7 @@ var migrations = []func(tx *sql.Tx) error{
 	migrateBudgetAmounts,             // 20
 	migrateDropTagGroup,              // 21
 	migrateSessionConfirmedAt,        // 22
+	migrateBudgetKind,                // 23
 }
 
 func (s *Store) migrate() error {
@@ -544,6 +545,16 @@ func migrateBudgetCountTransfers(tx *sql.Tx) error {
 	return err
 }
 
+// Migration 23 (ADR 0032): a budget tracks spending or income; every existing one tracks spending.
+func migrateBudgetKind(tx *sql.Tx) error {
+	has, err := hasColumn(tx, "tags", "budget_kind")
+	if err != nil || has {
+		return err
+	}
+	_, err = tx.Exec(`ALTER TABLE tags ADD COLUMN budget_kind TEXT NOT NULL DEFAULT 'spending'`)
+	return err
+}
+
 // Migration 3: transactions get a free-text memo beside the short title.
 func migrateAddTransactionMemo(tx *sql.Tx) error {
 	has, err := hasColumn(tx, "transactions", "memo")
@@ -686,7 +697,7 @@ func (b *Book) reload() error {
 		d.Transactions = append(d.Transactions, t)
 	}
 	tr.Close()
-	tg, err := db.Query(`SELECT id,name,limit_minor,cycle,cycle_every,cycle_start,cycle_end,currency,memo,count_transfers FROM tags WHERE user_id=? ORDER BY name`, uid)
+	tg, err := db.Query(`SELECT id,name,limit_minor,cycle,cycle_every,cycle_start,cycle_end,currency,memo,count_transfers,budget_kind FROM tags WHERE user_id=? ORDER BY name`, uid)
 	if err != nil {
 		return err
 	}
@@ -695,13 +706,14 @@ func (b *Book) reload() error {
 		var t Tag
 		var lm sql.NullInt64
 		var ct int
-		if err := tg.Scan(&t.ID, &t.Name, &lm, &t.Cycle, &t.CycleEvery, &t.CycleStart, &t.CycleEnd, &t.Currency, &t.Memo, &ct); err != nil {
+		if err := tg.Scan(&t.ID, &t.Name, &lm, &t.Cycle, &t.CycleEvery, &t.CycleStart, &t.CycleEnd, &t.Currency, &t.Memo, &ct, &t.BudgetKind); err != nil {
 			return err
 		}
 		t.CountTransfers = ct != 0
 		if lm.Valid {
 			t.LimitMinor = &lm.Int64
 		}
+		t.BudgetKind = budgetKindOf(t)
 		d.Tags = append(d.Tags, t)
 	}
 	tg.Close()
@@ -886,8 +898,8 @@ func (b *Book) insertTag(t Tag) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`INSERT INTO tags(user_id,id,name,limit_minor,cycle,cycle_every,cycle_start,cycle_end,currency,memo,count_transfers) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
-		b.uid, t.ID, t.Name, n64(t.LimitMinor), t.Cycle, t.CycleEvery, t.CycleStart, t.CycleEnd, t.Currency, t.Memo, b2i(t.CountTransfers)); err != nil {
+	if _, err := tx.Exec(`INSERT INTO tags(user_id,id,name,limit_minor,cycle,cycle_every,cycle_start,cycle_end,currency,memo,count_transfers,budget_kind) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+		b.uid, t.ID, t.Name, n64(t.LimitMinor), t.Cycle, t.CycleEvery, t.CycleStart, t.CycleEnd, t.Currency, t.Memo, b2i(t.CountTransfers), budgetKindCol(t)); err != nil {
 		return err
 	}
 	if err := saveBudgetAmounts(tx, b.uid, t); err != nil {
@@ -992,8 +1004,8 @@ func (b *Book) updateTag(t Tag) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`UPDATE tags SET name=?,limit_minor=?,cycle=?,cycle_every=?,cycle_start=?,cycle_end=?,currency=?,memo=?,count_transfers=? WHERE user_id=? AND id=?`,
-		t.Name, n64(t.LimitMinor), t.Cycle, t.CycleEvery, t.CycleStart, t.CycleEnd, t.Currency, t.Memo, b2i(t.CountTransfers), b.uid, t.ID); err != nil {
+	if _, err := tx.Exec(`UPDATE tags SET name=?,limit_minor=?,cycle=?,cycle_every=?,cycle_start=?,cycle_end=?,currency=?,memo=?,count_transfers=?,budget_kind=? WHERE user_id=? AND id=?`,
+		t.Name, n64(t.LimitMinor), t.Cycle, t.CycleEvery, t.CycleStart, t.CycleEnd, t.Currency, t.Memo, b2i(t.CountTransfers), budgetKindCol(t), b.uid, t.ID); err != nil {
 		return err
 	}
 	if err := saveBudgetAmounts(tx, b.uid, t); err != nil {

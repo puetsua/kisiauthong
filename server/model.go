@@ -93,6 +93,9 @@ type Tag struct {
 	CountTransfers bool `json:"countTransfers,omitempty"`
 	// Amounts: a monthly budget's amount by month, sorted (ADR 0030); LimitMinor is the latest one
 	Amounts []BudgetAmount `json:"amounts,omitempty"`
+	// BudgetKind: what a budget tracks (ADR 0032), "spending" (a limit) or "income" (a target);
+	// "" when the tag has no budget
+	BudgetKind string `json:"budgetKind,omitempty"`
 }
 
 // Reserve earmarks money in own accounts, optionally toward a target (ADR 0013).
