@@ -3499,23 +3499,21 @@ function calendarStart(cycle, iso) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 const moneyField = (label, name, minor, cur, cls) => field(label, `<span class="moneyrow"><select name="${name}Cur" aria-label="${esc(__("Currency"))}">${currencyOptions(cur)}</select><input name="${name}" type="number" step="any" min="0.01" value="${minor != null ? decimal(minor, cur) : ""}"></span>`, cls);
-// What a tag is: a category, or a budget (a category with a limit, ADR 0004).
-const TAGROLE_L = { category: N_("Category"), budget: N_("Budget") };
-const tagRole = (t) => (t.limitMinor !== undefined ? "budget" : "category");
-// kind: "category", "budget" (a category with a limit: an existing one, or a new one) or "income" (a new budget
-// that starts as an income target, ADR 0032). Only editing offers Type, to turn one into the other; every budget
-// form has Tracks, spending (a limit) or income (a target).
-const BUDGET_KIND_L = { spending: N_("Spending"), income: N_("Income") };
+// What a tag is: a category, a budget (a category with a limit, ADR 0004) or an income target (a budget that counts
+// income, a target to reach, ADR 0032). Type is the one choice; the API keeps a budget's kind in budgetKind.
+const TAGROLE_L = { category: N_("Category"), budget: N_("Budget"), income: N_("Income target") };
+const tagRole = (t) => (t.limitMinor === undefined ? "category" : isIncomeBudget(t) ? "income" : "budget");
+// kind: the Type a new tag starts as, "category", "budget" or "income" (Add category, Add budget, Add income target).
+// A new budget or income target can go on an existing category (Category) or a new one.
 function openTagDialog(kind, editId) {
   const t = editId ? state.data.tags.find((x) => x.id === editId) : null;
-  const newBudget = !t && (kind === "budget" || kind === "income"), free = state.data.tags.filter((x) => x.limitMinor === undefined);
+  const free = state.data.tags.filter((x) => x.limitMinor === undefined);
   const cur = (t && t.currency) || defCur();
-  const hasBudget = !!(t && t.limitMinor !== undefined), role = t ? tagRole(t) : newBudget ? "budget" : "category";
-  let bkind = hasBudget ? (isIncomeBudget(t) ? "income" : "spending") : kind === "income" ? "income" : "spending";
-  // the title and the submit button follow Type and Tracks
-  const titleFor = (budget) => (t ? (!budget ? __("Edit category") : bkind === "income" ? __("Edit income target") : __("Edit budget"))
-    : !newBudget ? __("New category") : bkind === "income" ? __("New income target") : __("New budget"));
-  const submitFor = () => (t ? __("Save changes") : !newBudget ? __("Add category") : bkind === "income" ? __("Add income target") : __("Add budget"));
+  const hasBudget = !!(t && t.limitMinor !== undefined), role = t ? tagRole(t) : TAGROLE_L[kind] ? kind : "category";
+  // the title and the submit button follow Type
+  const titleFor = (r) => (t ? { category: __("Edit category"), budget: __("Edit budget"), income: __("Edit income target") }[r]
+    : { category: __("New category"), budget: __("New budget"), income: __("New income target") }[r]);
+  const submitFor = (r) => (t ? __("Save changes") : { category: __("Add category"), budget: __("Add budget"), income: __("Add income target") }[r]);
   const roleOpts = Object.keys(TAGROLE_L).map((r) => `<option value="${r}" ${r === role ? "selected" : ""}>${esc(__(TAGROLE_L[r]))}</option>`).join("");
   const cyc = (t && t.cycle) || "monthly", every = (t && t.cycleEvery) || 1;
   // the month this period starts in: Limit is its entry in the amount by month (ADR 0030)
@@ -3523,12 +3521,10 @@ function openTagDialog(kind, editId) {
   const preset = !hasBudget ? "monthly:1" : cyc === "range" ? "range" : BUDGET_PRESETS.some(([c, n]) => c === cyc && n === every) ? `${cyc}:${every}` : "custom";
   const presetOpts = BUDGET_PRESETS.map(([c, n]) => `<option value="${c}:${n}" ${preset === `${c}:${n}` ? "selected" : ""}>${esc(cycleName(c, n))}</option>`).join("")
     + `<option value="custom" ${preset === "custom" ? "selected" : ""}>${esc(__("Custom…"))}</option><option value="range" ${preset === "range" ? "selected" : ""}>${esc(__("Date range"))}</option>`;
-  openDialog(titleFor(role === "budget"), dialogForm(
-    (newBudget ? field("Category", `<select name="catId">${free.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")}<option value="">${esc(__("New category"))}</option></select>`) : "") +
-    (t ? field("Type", `<select name="role">${roleOpts}</select>`) : `<input type="hidden" name="role" value="${esc(role)}">`) +
+  openDialog(titleFor(role), dialogForm(
+    field("Type", `<select name="role">${roleOpts}</select>`) +
+    (!t ? field("Category", `<select name="catId">${free.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")}<option value="">${esc(__("New category"))}</option></select>`, "f-into") : "") +
     field("Name", `<input name="name" required maxlength="100" placeholder="${esc(__("Food"))}" value="${t ? esc(t.name) : ""}">`, "f-name") +
-    `<div class="drawerfield wide f-budget bkind"><span id="bkindL">${esc(__("Tracks"))}</span><div class="seg" id="bkindSeg" role="group" aria-labelledby="bkindL">${Object.keys(BUDGET_KIND_L).map((k) =>
-      `<button type="button" data-bkind="${k}" class="${k === bkind ? "on" : ""}" aria-pressed="${k === bkind}">${esc(__(BUDGET_KIND_L[k]))}</button>`).join("")}</div></div>` +
     moneyField(N_("Limit"), "limit", t && t.limitMinor, cur, "f-budget f-limit") +
     field(N_("Period"), `<select name="preset">${presetOpts}</select>`, "f-budget") +
     // a monthly budget's amount by month (ADR 0030): one summary line; Manage opens the list. Limit is this period's entry.
@@ -3540,13 +3536,13 @@ function openTagDialog(kind, editId) {
     // transfers between own accounts with this tag count toward the budget only when asked (ADR 0029)
     `<label class="checkrow f-budget wide"><input type="checkbox" name="countTransfers"${t && t.countTransfers ? " checked" : ""}><span>${esc(__("Count transfers between own accounts"))}</span></label>` +
     noteField(t && t.memo, __("What this category includes or leaves out…"), "f-note"),
-    submitFor()));
+    submitFor(role)));
   const form = $("#dialogForm"), el = form.elements;
   // the amount by month of a monthly budget (ADR 0030): edited here, sent in full when there is one
   let amts = t && hasBudget && hasAmountHistory(t.cycle) ? (t.amounts || []).map((a) => ({ from: a.from, amountMinor: a.amountMinor })) : [];
   let amtCur = cur;
   const curKey = amtKey;
-  const monthly = () => el.role.value === "budget" && (/^monthly:/.test(el.preset.value) || (el.preset.value === "custom" && el.unit.value === "monthly"));
+  const monthly = () => el.role.value !== "category" && (/^monthly:/.test(el.preset.value) || (el.preset.value === "custom" && el.unit.value === "monthly"));
   // the summary line in the form, and the Manage dialog's rows while it is open
   const drawAmts = () => {
     $("#amtSum").innerHTML = amountSummaryHTML(amts, amtCur);
@@ -3610,10 +3606,12 @@ function openTagDialog(kind, editId) {
   });
   drawAmts();
   const sync = () => {
-    const budget = el.role.value === "budget", pre = el.preset.value;
+    const r = el.role.value, budget = r !== "category", pre = el.preset.value;
     // hidden fields are disabled too, so they are neither validated nor submitted
     const show = (cls, on) => form.querySelectorAll(cls).forEach((x) => { x.hidden = !on; x.querySelectorAll("input,select,textarea").forEach((c) => { c.disabled = !on; }); });
-    show(".f-name,.f-note", !newBudget || !el.catId.value);
+    // a new budget or income target goes on an existing category or a new one; a new category is always new
+    show(".f-into", !t && budget);
+    show(".f-name,.f-note", t || !budget || !el.catId.value);
     show(".f-budget", budget);
     show(".f-custom", budget && pre === "custom");
     show(".f-anchor", budget && pre !== "range");
@@ -3622,27 +3620,21 @@ function openTagDialog(kind, editId) {
     el.limit.required = budget; el.rangeStart.required = el.rangeEnd.required = budget && pre === "range";
     // an income target's amount is its Target (ADR 0032)
     const text = (x, v) => { if (x) x.textContent = v; };
-    text(form.querySelector(".f-limit>span"), bkind === "income" ? __("Target") : __("Limit"));
-    text($("#dialogTitle"), titleFor(budget));
-    text(form.querySelector("button[type=submit]"), submitFor());
+    text(form.querySelector(".f-limit>span"), r === "income" ? __("Target") : __("Limit"));
+    text($("#dialogTitle"), titleFor(r));
+    text(form.querySelector("button[type=submit]"), submitFor(r));
   };
   ["role", "preset", "catId", "unit"].forEach((n) => el[n] && el[n].addEventListener("change", sync));
-  $("#bkindSeg").addEventListener("click", (e) => {
-    const b = e.target.closest && e.target.closest("[data-bkind]");
-    if (!b) return;
-    bkind = b.dataset.bkind;
-    $("#bkindSeg").querySelectorAll("[data-bkind]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", String(x === b)); });
-    sync();
-  });
   sync();
   onSubmit(form, async (e) => {
     const f = Object.fromEntries(new FormData(e.target).entries());
-    const into = newBudget && f.catId ? free.find((x) => x.id === f.catId) : null; // a budget on an existing category
+    const budget = f.role !== "category";
+    const into = !t && budget && f.catId ? free.find((x) => x.id === f.catId) : null; // a budget on an existing category
     // a budget added to an existing category keeps that category's note (its field is hidden then)
     const body = { name: into ? into.name : f.name.trim(), memo: into ? into.memo || "" : f.memo || "" };
-    if (f.role === "budget") {
+    if (budget) {
       body.currency = f.limitCur; body.limitMinor = toMinor(f.limit, f.limitCur);
-      body.countTransfers = f.countTransfers === "on"; body.budgetKind = bkind;
+      body.countTransfers = f.countTransfers === "on"; body.budgetKind = f.role === "income" ? "income" : "spending";
       if (f.preset === "range") Object.assign(body, { cycle: "range", cycleStart: f.rangeStart, cycleEnd: f.rangeEnd });
       else {
         const [cycle, n] = f.preset === "custom" ? [f.unit, parseInt(f.every, 10) || 1] : [f.preset.split(":")[0], parseInt(f.preset.split(":")[1], 10)];
@@ -3653,9 +3645,9 @@ function openTagDialog(kind, editId) {
       }
     }
     try {
-      const added = bkind === "income" ? __("Income target added.") : __("Budget added.");
+      const added = f.role === "income" ? __("Income target added.") : __("Budget added.");
       if (t || into) { await put("/api/tags/" + (t || into).id, body); msg(into ? added : __("Tag updated.")); }
-      else { await post("/api/tags", body); msg(newBudget ? added : __("Category added.")); }
+      else { await post("/api/tags", body); msg(budget ? added : __("Category added.")); }
       $("#dialog").close(); await load();
     } catch (err) { errMsg(err); }
   });

@@ -74,9 +74,12 @@ was not attached to a tag, and it worked differently from budgets.
     - They have a table of their own with the same column keys and a
       target's column names: Received, Reached, Target, To go.
     - On phones they are cards.
-  - **Form.** The budget form has Tracks: Spending or Income, Spending
-    by default. With Income, Limit is named Target, and the title and the
-    submit button say income target.
+  - **Form.** Income target is a third Type in the tag form, beside
+    Category and Budget; there is no separate Spending/Income switch. Add
+    budget, Add income target and Add category open the form on their own
+    Type, and editing opens it on the tag's. With Income target, Limit is
+    named Target, and the title and the submit button say income target.
+    The API keeps the kind in `budgetKind`.
   - **Alerts.** Income targets raise no alerts. The over-budget and
     80 % alerts are for spending budgets only.
 - **Migration 23** adds `budget_kind TEXT NOT NULL DEFAULT 'spending'`

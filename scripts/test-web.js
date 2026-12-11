@@ -595,21 +595,34 @@ test("income targets (ADR 0032): green at or above the target, never the over-bu
     data.tags = [spend];
     assert.doesNotMatch(tagsPage(), /Income targets|newTarget/, "no section without one");
 
-    // the dialog: Tracks, spending by default; Add income target starts on income, with Target for its amount
+    // the dialog: Type has Category, Budget and Income target, no Tracks row; each Add starts on its own Type, and
+    // Income target names the amount Target
     const body = () => $el("#dialogBody").innerHTML;
+    // the fake DOM's form controls are stubs: the Type a dialog opens with is its selected option
+    const role = () => (body().match(/<option value="(\w+)" selected>/) || [])[1];
+    const submit = () => (body().match(/<button class="primarybtn big" type="submit">([^<]*)<\/button>/) || [])[1];
     t.openTagDialog("budget");
-    assert.match(body(), /<span id="bkindL">Tracks<\/span><div class="seg" id="bkindSeg" role="group" aria-labelledby="bkindL"><button type="button" data-bkind="spending" class="on" aria-pressed="true">Spending<\/button><button type="button" data-bkind="income" class="" aria-pressed="false">Income<\/button>/);
+    assert.match(body(), /<select name="role"><option value="category" >Category<\/option><option value="budget" selected>Budget<\/option><option value="income" >Income target<\/option><\/select>/);
+    assert.doesNotMatch(body(), /Tracks|bkind/, "no Tracks row");
+    assert.strictEqual(submit(), "Add budget");
     t.openTagDialog("income");
-    assert.match(body(), /data-bkind="income" class="on"/);
-    assert.match(body(), /<button class="primarybtn big" type="submit">Add income target<\/button>/);
-    assert.strictEqual($el("#dialogTitle").textContent, "New income target");
-    data.tags = [below];
+    assert.strictEqual(role(), "income");
+    assert.strictEqual(submit(), "Add income target");
+    t.openTagDialog("category");
+    assert.strictEqual(role(), "category");
+    assert.strictEqual(submit(), "Add category");
+    data.tags = [below, spend, { id: "c-misc", name: "Misc", currency: "" }];
     t.openTagDialog(null, "i-pay");
-    assert.match(body(), /data-bkind="income" class="on"/, "editing keeps the kind");
+    assert.strictEqual(role(), "income", "editing an income target");
+    t.openTagDialog(null, spend.id);
+    assert.strictEqual(role(), "budget", "editing a budget");
+    t.openTagDialog(null, "c-misc");
+    assert.strictEqual(role(), "category", "editing a category");
     t.setLang("zh-TW");
     t.openTagDialog("income");
-    assert.match(body(), /<span id="bkindL">追蹤<\/span>[\s\S]*>支出<\/button>[\s\S]*>收入<\/button>/);
-    assert.strictEqual($el("#dialogTitle").textContent, "新增收入目標");
+    assert.match(body(), /<option value="income" selected>收入目標<\/option>/);
+    assert.doesNotMatch(body(), /追蹤/);
+    assert.strictEqual(submit(), "新增收入目標");
   } finally {
     t.setLang("en");
     data.tags = saved;
