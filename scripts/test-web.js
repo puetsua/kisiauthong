@@ -48,7 +48,7 @@ sandbox.window = sandbox;
 vm.createContext(sandbox);
 vm.runInContext(read("i18n.js"), sandbox, { filename: "i18n.js" });
 vm.runInContext(read("theme.js"), sandbox, { filename: "theme.js" });
-vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, askToUpdate, showUpdatePrompt, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, pickEditColours, copyOtherSet, applyThemeJSON, saveThemeDraft, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML, dashGrid, screenDashboard, screenCashFlow, cashFlowBody, errMsg, byNewest, whenKey, txnWhen, txnDay, deviceTZ, scheduleText, scheduleSpan, AUTH_ERR_L, AUTH_LIMITS, toMinor, minorOr0, decimal, allocRow };", sandbox, { filename: "app.js" });
+vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, allNotifications, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, askToUpdate, showUpdatePrompt, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, pickEditColours, copyOtherSet, applyThemeJSON, saveThemeDraft, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML, dashGrid, screenDashboard, screenCashFlow, cashFlowBody, errMsg, byNewest, whenKey, txnWhen, txnDay, deviceTZ, scheduleText, scheduleSpan, AUTH_ERR_L, AUTH_LIMITS, toMinor, minorOr0, decimal, allocRow };", sandbox, { filename: "app.js" });
 const t = sandbox.__t;
 
 // made-up data: today is 2026-11-18; one own account with a reserve, two scheduled rows out and one in
@@ -83,6 +83,62 @@ test("account card: an account with only incoming items shows nothing scheduled"
   assert.doesNotMatch(html, /sched|incoming|tfoot/);
 });
 
+const view = () => ({ innerHTML: "", querySelectorAll: listStub, querySelector: () => null });
+
+test("account with a limit: the line is the available balance, and the balance and bar stay", () => {
+  // TWD 100,000 limit, TWD 3,995 owed → TWD 96,005 available. Minor units are ISO (TWD 2).
+  const card = { id: "cc", kind: "own", name: "Card", currency: "TWD", icon: "card", balanceMinor: -399500, limitMinor: 10000000, owedMinor: 399500, utilisation: 0.04, reservedMinor: 0, heldMinor: 0, freeMinor: -399500 };
+  const over = { id: "over", kind: "own", name: "Over", currency: "TWD", icon: "card", balanceMinor: -11000000, limitMinor: 10000000, owedMinor: 11000000, utilisation: 1.1, reservedMinor: 0, heldMinor: 0, freeMinor: -11000000 };
+  const exact = { id: "exact", kind: "own", name: "Exact", currency: "TWD", icon: "card", balanceMinor: -10000000, limitMinor: 10000000, owedMinor: 10000000, utilisation: 1, reservedMinor: 0, heldMinor: 0, freeMinor: -10000000 };
+  const near = { id: "near", kind: "own", name: "Near", currency: "TWD", icon: "card", balanceMinor: -8000000, limitMinor: 10000000, owedMinor: 8000000, utilisation: 0.8, reservedMinor: 0, heldMinor: 2300000, freeMinor: -10300000 };
+  const line = (html) => html.slice(html.indexOf("<small"), html.indexOf("</small>") + 8);
+  t.setLang("en");
+  const en = strip(t.accountCard(card));
+  assert.strictEqual(line(en), "<small>Available balance TWD 96,005 / limit TWD 100,000</small>");
+  assert.match(en, /class="bamount neg"><b>TWD -3,995<\/b>/, "the large balance stays the debt");
+  assert.match(en, /<span class="bar"><i class="" style="width:4%"><\/i><\/span>/);
+  assert.doesNotMatch(line(en), /%/);
+  assert.doesNotMatch(en, /owed/);
+  const overHtml = strip(t.accountCard(over));
+  assert.strictEqual(line(overHtml), '<small class="neg">Available balance TWD -10,000 / limit TWD 100,000</small>');
+  assert.match(overHtml, /class="bamount neg"><b>TWD -110,000<\/b>/);
+  assert.match(overHtml, /style="width:100%"/, "the bar still caps at the full limit");
+  const exactHtml = strip(t.accountCard(exact));
+  assert.strictEqual(line(exactHtml), "<small>Available balance TWD 0 / limit TWD 100,000</small>");
+  assert.doesNotMatch(exactHtml, /class="neg"/, "exactly at the limit is not over");
+  // a held amount still sits on the card, beside the available line
+  const heldHtml = strip(t.accountCard(near));
+  assert.match(heldHtml, /Available balance TWD 20,000 \/ limit TWD 100,000/);
+  assert.match(heldHtml, /Scheduled TWD 23,000</);
+  t.setLang("zh-TW");
+  assert.strictEqual(line(strip(t.accountCard(card))), "<small>可用餘額 TWD 96,005／額度 TWD 100,000</small>");
+  assert.doesNotMatch(line(strip(t.accountCard(card))), /欠款|%/);
+  assert.strictEqual(line(strip(t.accountCard(over))), '<small class="neg">可用餘額 TWD -10,000／額度 TWD 100,000</small>');
+  // the account page and the dashboard's phone cards use the same card; the alert body does too,
+  // while its title keeps the usage percentage
+  const saved = t.state.data.accounts;
+  t.state.data.accounts = [card, near, over];
+  location.hash = "#acct?id=cc&range=month";
+  const v = view();
+  t.screenAcct(v);
+  assert.ok(strip(v.innerHTML).includes(strip(t.accountCard(card, { page: true }))));
+  assert.match(strip(v.innerHTML), /可用餘額 TWD 96,005／額度 TWD 100,000/);
+  const dash = strip(t.widgetBody("accounts", { id: "accounts", type: "accounts" }));
+  assert.match(dash, /class="wphone"[\s\S]*可用餘額 TWD 96,005／額度 TWD 100,000/);
+  const notes = JSON.parse(JSON.stringify(t.allNotifications().filter((n) => String(n.key).startsWith("credit:"))));
+  assert.deepStrictEqual(notes.map((n) => [n.title, strip(n.body), n.level]), [
+    ["Near已用到上限的 80%", "可用餘額 TWD 20,000／額度 TWD 100,000", "warn"],
+    ["Over已用到上限的 110%", "可用餘額 TWD -10,000／額度 TWD 100,000", "over"],
+  ]);
+  // the optional Accounts columns stay the debt and the limit (ADR 0005), not this line
+  const cols = strip(t.widgetBody("accounts", { id: "accounts", type: "accounts", columns: ["name", "limit", "owed"] }));
+  assert.match(cols, />上限</);
+  assert.match(cols, />欠款</);
+  assert.match(cols, />TWD 3,995</);
+  t.state.data.accounts = saved;
+  t.setLang("en");
+});
+
 test("account card: mapped over a list it stays a button (index is not an option)", () => {
   assert.ok([acc, other].map((a) => t.accountCard(a)).every((h) => h.startsWith("<button")));
   assert.match(t.accountCard(acc, { page: true }), /^<div class="tcard acard static">/);
@@ -94,8 +150,6 @@ test("feed row signed from one account: − leaving, + arriving", () => {
   assert.match(strip(t.feedRow(txns[2], { sched: true, acct: "a1" })), /famt in">\+TWD 52,000</);
   assert.match(strip(t.feedRow(txns[0], { sched: true, acct: "a1" })), /Posts 11\/20/);
 });
-
-const view = () => ({ innerHTML: "", querySelectorAll: listStub, querySelector: () => null });
 
 test("account page: same card, then scheduled rows soonest first, then posted", () => {
   location.hash = "#acct?id=a1&range=month";

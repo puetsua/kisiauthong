@@ -140,7 +140,7 @@ const I18N = {
     "New account": "新增帳戶", "Edit account": "編輯帳戶",
     "Add account": "新增帳戶", "Save changes": "儲存變更", "Account added.": "帳戶已新增。", "Account updated.": "帳戶已更新。",
     "Opening balance": "期初餘額", "Savings A": "儲蓄帳戶 A",
-    "{owed} owed of {limit} ({pct}%)": "欠款 {owed}／額度 {limit}（{pct}%）",
+    "Available balance {available} / limit {limit}": "可用餘額 {available}／額度 {limit}",
     // tags
     "Tag updated.": "標籤已更新。", "Target date": "目標日期", "House fund": "購屋基金", "Food": "餐飲",
    
