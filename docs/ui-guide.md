@@ -400,6 +400,15 @@ Check every UI change at 390×844 and 360 wide as well as on desktop.
     editing or removing a row updates Limit. Other periods have no history.
   - A budget's page shows the budget card for the period on screen
     (September's card against September's amount), not only today's.
+- **Budget alert thresholds** (issue #215, ADR 0033): off by default under
+  Settings → Money (*Budget alert thresholds*, a `.checkrow` with an `(i)`
+  button). When off, no threshold UI is rendered in the tag form and alerts
+  and bars keep the fixed 80% / over-budget rules. When on, a spending budget's
+  form shows a wrapping `.threshrow` of compact `%` inputs (`.threshitem`,
+  `✕` disabled on the last item, `+ Add` disabled at 10), defaulting to `100`,
+  hidden for Category and Income target; notifications and bars follow the
+  highest reached stage (`< 100` amber, `>= 100` red; running budget cards keep
+  their ahead-of-pace amber).
 - **Notes on accounts and tags** (issue #42): the user's own free text, edited
   as the last field of the account or category/budget form (a `textarea`
   labelled Note, 4000 characters, like a transaction note). The account page

@@ -123,6 +123,9 @@ type GeneralSettings struct {
 	// AmountStyle is how the transaction list marks spending and income: "both" (+ / − and a
 	// color), "sign" (+ / − only) or "color" (a color only). Issue #66.
 	AmountStyle string `json:"amountStyle"`
+	// BudgetAlertThresholds turns on per-budget alert percentage stages (issue #215, ADR 0033).
+	// Off by default; when off, budgets alert at 80% and over budget as before.
+	BudgetAlertThresholds bool `json:"budgetAlertThresholds"`
 	// Theme is the selected theme, present only when a device has turned on syncing the selected
 	// theme (ADR 0027): a built-in name or the id of a theme in Settings.Themes. Each device keeps
 	// its own light/dark mode, which is never synced.

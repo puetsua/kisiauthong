@@ -1711,6 +1711,17 @@ components:
           minItems: 1
           maxItems: 1200
           items: { $ref: "#/components/schemas/BudgetAmount" }
+        alertThresholds:
+          type: array
+          description: >-
+            A spending budget's alert threshold percentages (ADR 0033), sorted
+            ascending, unique whole numbers 1-1000, at most 10. Used when
+            Settings.general.budgetAlertThresholds is true (default [100] when
+            unset). On PUT, leaving the field out keeps stored thresholds;
+            sending [] clears them. Dropped on plain categories and income
+            budgets.
+          maxItems: 10
+          items: { type: integer, minimum: 1, maximum: 1000 }
     BudgetAmount:
       type: object
       description: "A monthly budget's amount from a month on: a period uses the entry with the greatest from not after the month it starts in; periods before the first entry use the first (ADR 0030)."
@@ -1740,6 +1751,10 @@ components:
           type: array
           description: Monthly budgets only.
           items: { $ref: "#/components/schemas/BudgetAmount" }
+        alertThresholds:
+          type: array
+          description: Spending budgets with custom alert thresholds only (ADR 0033).
+          items: { type: integer, minimum: 1, maximum: 1000 }
     TagView:
       type: object
       required: [id, name, currency]
@@ -1762,6 +1777,10 @@ components:
         budgetKind: { type: string, enum: [spending, income], description: "With a budget: what it tracks (ADR 0032)." }
         spentMinor: { type: integer, format: int64, description: "What the budget counts in the current period: net spending for a spending budget (ADR 0021), net income received for an income budget (ADR 0032); with countTransfers, tagged transfers between own accounts too (ADR 0029)." }
         countTransfers: { type: boolean, description: "Present (true) when the budget counts transfers between own accounts (ADR 0029)." }
+        alertThresholds:
+          type: array
+          description: "With a spending budget: custom alert threshold percentages (ADR 0033)."
+          items: { type: integer, minimum: 1, maximum: 1000 }
         remainingMinor: { type: integer, format: int64, description: "limitMinor − spentMinor; for an income budget what is still to come, negative above the target." }
     Reserve:
       type: object
@@ -2035,6 +2054,7 @@ components:
         timeZone: { type: string, description: 'An IANA zone; "" follows the device.' }
         numberFormat: { type: string, enum: [grouped, four, plain] }
         amountStyle: { type: string, enum: [both, sign, color] }
+        budgetAlertThresholds: { type: boolean, default: false, description: "Use per-budget alert threshold percentages instead of the fixed 80% / over-budget rule (ADR 0033)." }
         theme:
           description: >-
             The selected theme, present only once a device syncs the selected

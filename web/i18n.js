@@ -234,6 +234,22 @@ const I18N = {
     "Dismissed notices of the removed tags are cleared.": "被刪除標籤的已關閉通知一併清除。", "Removed:": "刪除：", "You can undo this right after merging.": "合併後可以立即復原。",
     "{n} transaction(s) in all": "共 {n} 筆交易", "Merge {n} tags into “{name}”": "合併 {n} 個標籤為「{name}」", "Merged {n} tags into “{name}”.": "已將 {n} 個標籤合併為「{name}」。",
     "Merge undone.": "已復原合併。", "Undo": "復原",
+    // budget alert thresholds (#215, ADR 0033)
+    "Budget alert thresholds": "預算比例提醒",
+    "Set alert percentages per budget": "為各預算自訂比例提醒",
+    "Budget alert thresholds saved.": "預算比例提醒設定已儲存。",
+    "When on, each spending budget can alert at one or more percentages you choose (such as 80%, 100%, 110%). Default is 100%.": "開啟後，每個支出預算可設定一或多個提醒比例（例如 80%、100%、110%），預設為 100%。",
+    "When off, budgets alert at 80% and over budget as before. Any thresholds you saved are kept.": "關閉時，維持原本的 80% 與超支提醒，先前儲存的提醒比例會保留。",
+    "Alert thresholds": "提醒比例",
+    "Alert threshold (%)": "提醒比例（%）",
+    "Remove threshold": "移除提醒比例",
+    "+ Add": "+ 新增",
+    "Alert thresholds must be whole numbers from 1 to {max}.": "提醒比例須為 1 到 {max} 的整數。",
+    "Each alert threshold can only be listed once.": "提醒比例不能重複。",
+    "Enter at least one alert threshold.": "請至少輸入一個提醒比例。",
+    "At most {max} alert thresholds.": "最多可設定 {max} 個提醒比例。",
+    "{name} reached {stage}% of its budget": "{name}已達預算的 {stage}%",
+    "{spent} of {limit} spent ({pct}%) · {period}": "已花 {spent}／{limit}（{pct}%）· {period}",
   },
 };
 let LANG = "en";

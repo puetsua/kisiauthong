@@ -48,7 +48,7 @@ sandbox.window = sandbox;
 vm.createContext(sandbox);
 vm.runInContext(read("i18n.js"), sandbox, { filename: "i18n.js" });
 vm.runInContext(read("theme.js"), sandbox, { filename: "theme.js" });
-vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, askToUpdate, showUpdatePrompt, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, pickEditColours, copyOtherSet, applyThemeJSON, saveThemeDraft, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML, dashGrid, screenDashboard, screenCashFlow, cashFlowBody, errMsg, byNewest, whenKey, txnWhen, txnDay, deviceTZ, scheduleText, scheduleSpan, AUTH_ERR_L, AUTH_LIMITS, toMinor, minorOr0, decimal, allocRow };", sandbox, { filename: "app.js" });
+vm.runInContext(read("app.js") + "\nthis.__t = { state, accountCard, feedRow, screenAcct, screenTransactions, bindDetails, currentScreen, render, setLang, verHTML, verAboutRows, screenTags, screenSettings, appServerRows, askConfirm, drawAppServers, askToUpdate, showUpdatePrompt, showAuth, showCodeStep, dashTile, dashPaneHTML, tileMeta, widgetName, screenDashboardEditor, DASH_DEFAULT, screenTag, openAccountDialog, openTagDialog, categoryCard, budgetCard, periodFor, notePanel, live, liveStart, liveStop, liveOnChange, liveRefresh, liveWake, liveBehind, liveBusy, tagNet, netHTML, budgetEnded, widgetBody, screenTags, moneyBlock, moneyTile, curOrder, curSort, pickItems, currencyOptions, fmtNum, fmt, dayNet, dayNetHTML, amountStyle, applyAmountStyle, drawAppearance, pickTheme, openSyncHelp, openHelp, AMT_HELP, liveStateHTML, loadedHTML, drawLiveState, SYNC_HELP, themeSyncPlan, themeSyncPrefs, screenThemeEditor, pickEditColours, copyOtherSet, applyThemeJSON, saveThemeDraft, syncThemes, deleteCustomTheme, draftDirty, duplicateTheme, makeTagPicker, screenAccount, pickerTags, recentTags, pickedCats, pickers, openTemplateDialog, own, drawTotp, copyText, amountFor, setAmountFrom, amountRowsHTML, budgetCardFor, hasAmountHistory, normMonth, nextMonth, monthFieldHTML, dashGrid, screenDashboard, screenCashFlow, cashFlowBody, errMsg, byNewest, whenKey, txnWhen, txnDay, deviceTZ, scheduleText, scheduleSpan, AUTH_ERR_L, AUTH_LIMITS, toMinor, minorOr0, decimal, allocRow, allNotifications, notifications, reachedBudgetStage, budgetStageCls, budgetThresholds, parseAlertThresholds, budgetAlertThresholdsOn };", sandbox, { filename: "app.js" });
 const t = sandbox.__t;
 
 // made-up data: today is 2026-11-18; one own account with a reserve, two scheduled rows out and one in
@@ -3310,5 +3310,140 @@ later.push(["app update prompt (issue #178): asked once; Update installs in the 
   await settle();
   delete sandbox.kisiauthongApp;
   t.state.me = null;
+}]);
+
+later.push(["budget alert thresholds: stages, notifications, bars, settings, and tag form (#215)", async () => {
+  const prevGen = t.state.general, prevData = t.state.data, prevDis = t.state.dismissed;
+  t.setLang("en");
+  // parseAlertThresholds validation
+  assert.strictEqual(JSON.stringify(t.parseAlertThresholds(["110", "80", "100"])), JSON.stringify({ values: [80, 100, 110] }));
+  assert.ok(t.parseAlertThresholds(["0"]).error);
+  assert.ok(t.parseAlertThresholds(["1001"]).error);
+  assert.ok(t.parseAlertThresholds(["80.5"]).error);
+  assert.ok(t.parseAlertThresholds(["80", "80"]).error);
+  assert.ok(t.parseAlertThresholds([""]).error);
+  assert.ok(t.parseAlertThresholds([]).error);
+  assert.ok(t.parseAlertThresholds(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"]).error);
+
+  // reachedBudgetStage exact integer boundaries
+  assert.strictEqual(t.reachedBudgetStage(7999, 10000, [80, 100, 110]), null);
+  assert.strictEqual(t.reachedBudgetStage(8000, 10000, [80, 100, 110]), 80);
+  assert.strictEqual(t.reachedBudgetStage(9999, 10000, [80, 100, 110]), 80);
+  assert.strictEqual(t.reachedBudgetStage(10000, 10000, [80, 100, 110]), 100);
+  assert.strictEqual(t.reachedBudgetStage(10999, 10000, [80, 100, 110]), 100);
+  assert.strictEqual(t.reachedBudgetStage(11000, 10000, [80, 100, 110]), 110);
+  assert.strictEqual(t.reachedBudgetStage(13000, 10000, [80, 100, 110]), 110);
+
+  const mkBud = (id, name, spent, limit, thresholds, kind = "spending") => ({
+    id, name, currency: "TWD", limitMinor: limit, spentMinor: spent, remainingMinor: limit - spent,
+    cycle: "monthly", cycleEvery: 1, periodStart: "2026-12-01", periodEnd: "2026-12-31",
+    budgetKind: kind, ...(thresholds ? { alertThresholds: thresholds } : {}),
+  });
+  const baseData = (tags) => ({
+    today: "2026-12-28", // late in month (~90% elapsed) so 85% is NOT ahead of pace
+    accounts: [], externals: [], transactions: [], reserves: [], allocations: [],
+    transactionTags: [], transactionTemplates: [], tags,
+  });
+
+  // Setting OFF: exact 0.10.0 parity
+  t.state.general = { defaultCurrency: "TWD", currencies: ["TWD"], budgetAlertThresholds: false };
+  t.state.dismissed = [];
+  const tags = [
+    mkBud("b-low", "Low", 70000, 100000, [80, 100, 110]),
+    mkBud("b-85", "EightyFive", 85000, 100000, [80, 100, 110]),
+    mkBud("b-85def", "Default85", 85000, 100000),
+    mkBud("b-100", "Exact100", 100000, 100000, [80, 100, 110]),
+    mkBud("b-105", "Over105", 105000, 100000, [80, 100, 110]),
+    mkBud("b-110", "Stage110", 110000, 100000, [80, 100, 110]),
+    mkBud("b-inc", "Salary", 120000, 100000, null, "income"),
+  ];
+  t.state.data = baseData(tags);
+
+  let notes = t.allNotifications();
+  const byKey = (k) => notes.find((x) => x.key === k);
+  assert.ok(!notes.some((x) => x.key.includes("b-low")), "OFF: 70% silent");
+  assert.ok(!notes.some((x) => x.key.includes("b-inc")), "OFF: income target silent");
+  assert.strictEqual(byKey("budget-near:b-85:2026-12-01").level, "warn");
+  assert.strictEqual(byKey("budget-near:b-85def:2026-12-01").level, "warn");
+  assert.strictEqual(byKey("budget-near:b-100:2026-12-01").level, "warn", "OFF: exact 100% is near, not over");
+  assert.strictEqual(byKey("budget-over:b-105:2026-12-01").level, "over");
+  assert.strictEqual(byKey("budget-over:b-110:2026-12-01").level, "over");
+  assert.strictEqual(t.budgetStageCls(tags[2]), "warn", "OFF: dashboard bar at 85% uses fixed 80% rule");
+  assert.strictEqual(t.budgetStageCls(tags[3]), "warn", "OFF: dashboard bar at exact 100% is warn");
+  assert.match(t.budgetCard(tags[2]), /class="tcard bcard "/, "OFF: running card at 85% behind 90% elapsed pace is normal");
+  assert.match(t.budgetCard(tags[3]), /class="tcard bcard warn"/, "OFF: running card at 100% ahead of 90% pace is warn");
+
+  // Setting ON: stage-driven notifications and bars
+  t.state.general = { defaultCurrency: "TWD", currencies: ["TWD"], budgetAlertThresholds: true };
+  notes = t.allNotifications();
+  assert.ok(!notes.some((x) => x.key.includes("b-low")), "ON: below 80% silent");
+  assert.ok(!notes.some((x) => x.key.includes("b-85def")), "ON: unset thresholds fallback [100], so 85% silent");
+  assert.ok(!notes.some((x) => x.key.includes("b-inc")), "ON: income target silent");
+  assert.strictEqual(byKey("budget-stage:b-85:2026-12-01:80").level, "warn");
+  assert.strictEqual(byKey("budget-stage:b-100:2026-12-01:100").level, "over", "ON: 100% stage alerts at exactly 100%");
+  assert.strictEqual(byKey("budget-stage:b-105:2026-12-01:100").level, "over");
+  assert.strictEqual(byKey("budget-stage:b-110:2026-12-01:110").level, "over");
+  assert.match(byKey("budget-stage:b-110:2026-12-01:110").title, /110%/);
+
+  // Per-stage dismissal: dismissing 80% does not silence 100%
+  t.state.dismissed = ["budget-stage:b-85:2026-12-01:80"];
+  assert.ok(!t.notifications().some((x) => x.key.includes("b-85")), "dismissed stage 80 hidden");
+  t.state.data = baseData([mkBud("b-85", "EightyFive", 100000, 100000, [80, 100, 110])]);
+  assert.ok(t.notifications().some((x) => x.key === "budget-stage:b-85:2026-12-01:100"), "reaching stage 100 raises new alert");
+
+  // Bars with setting ON
+  t.state.data = baseData(tags);
+  assert.strictEqual(t.budgetStageCls(tags[0]), "", "ON: 70% normal");
+  assert.strictEqual(t.budgetStageCls(tags[1]), "warn", "ON: 85% with [80,100,110] warn");
+  assert.strictEqual(t.budgetStageCls(tags[2]), "", "ON: 85% with default [100] normal (80% rule replaced)");
+  assert.strictEqual(t.budgetStageCls(tags[3]), "over", "ON: 100% with [80,100,110] over");
+  assert.strictEqual(t.budgetStageCls(tags[5]), "over", "ON: 110% over");
+  assert.match(t.budgetCard(tags[1]), /class="tcard bcard warn"/, "ON: running card at 85% behind pace still warn due to 80% stage");
+  assert.match(t.budgetCard(tags[2]), /class="tcard bcard "/, "ON: running card at 85% behind pace with default [100] is normal");
+  assert.match(t.budgetCard(tags[3]), /class="tcard bcard over"/, "ON: running card at exact 100% is over");
+  // Pace amber stays on running card when ahead of pace even below any stage
+  t.state.data = { ...baseData(tags), today: "2026-12-05" }; // ~16% elapsed
+  assert.match(t.budgetCard(tags[0]), /class="tcard bcard warn"/, "ON: running card at 70% ahead of 16% pace keeps pace amber");
+
+  // Settings switch rendering
+  t.state.general = { defaultCurrency: "TWD", currencies: ["TWD"], budgetAlertThresholds: false };
+  let v = { innerHTML: "", querySelectorAll: listStub };
+  t.screenSettings(v);
+  assert.match(v.innerHTML, /id="setBudgetAlerts"(?! checked)/, "Settings switch unchecked when OFF");
+  t.state.general = { defaultCurrency: "TWD", currencies: ["TWD"], budgetAlertThresholds: true };
+  v = { innerHTML: "", querySelectorAll: listStub };
+  t.screenSettings(v);
+  assert.match(v.innerHTML, /id="setBudgetAlerts" checked/, "Settings switch checked when ON");
+
+  // Tag dialog: OFF renders no threshold UI at all; ON renders it only for Budget
+  const body = $el("#dialogBody");
+  const formEl = $el("#dialogForm"), origQsa = formEl.querySelectorAll, origEls = formEl.elements;
+  const mkEls = (r) => ({ role: control(r), name: control("Food"), preset: control("monthly:1"), unit: control("monthly"),
+    limit: control("1000"), limitCur: control("TWD"), rangeStart: control(), rangeEnd: control(), every: control("1"), anchor: control(), catId: control("") });
+  const alertsStub = { hidden: false, querySelectorAll: () => [] };
+  formEl.querySelectorAll = (sel) => (sel === ".f-alerts" ? [alertsStub] : origQsa.call(formEl, sel));
+  try {
+    t.state.general = { defaultCurrency: "TWD", currencies: ["TWD"], budgetAlertThresholds: false };
+    formEl.elements = mkEls("budget");
+    t.openTagDialog("budget");
+    assert.doesNotMatch(body.innerHTML, /threshRow|f-alerts/, "OFF: no threshold UI rendered in tag form");
+    t.state.general = { defaultCurrency: "TWD", currencies: ["TWD"], budgetAlertThresholds: true };
+    formEl.elements = mkEls("budget");
+    t.openTagDialog(null, "b-85");
+    assert.match(body.innerHTML, /id="threshRow"/, "ON: threshold UI rendered for Budget");
+    assert.match($el("#threshRow").innerHTML, /value="80"[\s\S]*value="100"[\s\S]*value="110"/, "ON: existing thresholds pre-filled");
+    assert.strictEqual(alertsStub.hidden, false, "ON: visible for Budget");
+    formEl.elements = mkEls("income");
+    t.openTagDialog("income");
+    assert.strictEqual(alertsStub.hidden, true, "ON: hidden for Income target");
+    formEl.elements = mkEls("category");
+    t.openTagDialog("category");
+    assert.strictEqual(alertsStub.hidden, true, "ON: hidden for Category");
+  } finally {
+    formEl.elements = origEls;
+    formEl.querySelectorAll = origQsa;
+  }
+
+  t.state.general = prevGen; t.state.data = prevData; t.state.dismissed = prevDis;
 }]);
 require("./run-tests.js")(later, n);

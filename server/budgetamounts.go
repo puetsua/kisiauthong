@@ -188,6 +188,9 @@ func (b *Book) prepareTag(t *Tag, prev *Tag) error {
 	if t.BudgetKind == "" && prev != nil { // a client that does not send the kind keeps it (ADR 0032)
 		t.BudgetKind = prev.BudgetKind
 	}
+	if t.AlertThresholds == nil && prev != nil { // a client (or OFF setting) that omits thresholds keeps them (ADR 0033)
+		t.AlertThresholds = slices.Clone(prev.AlertThresholds)
+	}
 	if err := normalizeTag(t); err != nil {
 		return err
 	}
@@ -308,6 +311,9 @@ func budgetFields(d *Data, t Tag, ref, today string) map[string]interface{} {
 	}
 	if len(t.Amounts) > 0 {
 		m["amounts"] = t.Amounts // ADR 0030
+	}
+	if len(t.AlertThresholds) > 0 && budgetKindOf(t) == BudgetSpending {
+		m["alertThresholds"] = t.AlertThresholds // ADR 0033
 	}
 	return m
 }
