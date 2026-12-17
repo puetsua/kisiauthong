@@ -312,8 +312,8 @@ func budgetFields(d *Data, t Tag, ref, today string) map[string]interface{} {
 	if len(t.Amounts) > 0 {
 		m["amounts"] = t.Amounts // ADR 0030
 	}
-	if len(t.AlertThresholds) > 0 && budgetKindOf(t) == BudgetSpending {
-		m["alertThresholds"] = t.AlertThresholds // ADR 0033
+	if budgetKindOf(t) == BudgetSpending {
+		m["alertThresholds"] = effectiveAlertThresholds(t.AlertThresholds) // ADR 0033; unset is [80, 100]
 	}
 	return m
 }

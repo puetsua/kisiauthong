@@ -405,7 +405,8 @@ Check every UI change at 390×844 and 360 wide as well as on desktop.
   button). When off, no threshold UI is rendered in the tag form and alerts
   and bars keep the fixed 80% / over-budget rules. When on, a spending budget's
   form shows a wrapping `.threshrow` of compact `%` inputs (`.threshitem`,
-  `✕` disabled on the last item, `+ Add` disabled at 10), defaulting to `100`,
+  `✕` disabled on the last item, `+ Add` disabled at 10), defaulting to `80`
+  and `100`,
   hidden for Category and Income target; notifications and bars follow the
   highest reached stage (`< 100` amber, `>= 100` red; running budget cards keep
   their ahead-of-pace amber).

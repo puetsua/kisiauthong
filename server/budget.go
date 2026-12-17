@@ -124,11 +124,25 @@ func budgetKindCol(t Tag) string {
 }
 
 // Budget alert thresholds (issue #215, ADR 0033): optional sorted list of whole-number
-// percentages (1–1000, at most 10) on a spending budget. Empty means unset (fallback [100]).
+// percentages (1–1000, at most 10) on a spending budget. Empty storage means unset.
+// When the Settings switch is on, an unset spending budget uses defaultAlertThresholds.
 const (
 	maxAlertThresholds   = 10
 	maxAlertThresholdPct = 1000
 )
+
+// defaultAlertThresholds is the stage list an unset spending budget uses when
+// Settings → Budget alert thresholds is on. It keeps the previous 80% warning
+// and adds the 100% stage. Empty storage stays empty; callers that show or
+// evaluate stages use effectiveAlertThresholds.
+var defaultAlertThresholds = []int{80, 100}
+
+func effectiveAlertThresholds(list []int) []int {
+	if len(list) == 0 {
+		return slices.Clone(defaultAlertThresholds)
+	}
+	return list
+}
 
 func normalizeAlertThresholds(list []int) ([]int, error) {
 	if len(list) == 0 {

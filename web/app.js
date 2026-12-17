@@ -312,10 +312,11 @@ const signed = (t) => { const k = flow(t); return k === "income" ? "+" : k === "
 // spending exactly the limit uses it up but is not over it
 const barCls = (p) => p > 100 ? "over" : p >= 80 ? "warn" : "";
 // Budget alert thresholds (issue #215, ADR 0033): when Settings → Budget alert thresholds is on,
-// each spending budget's stages (fallback [100]) drive alerts and bar colours instead of the fixed 80% rule.
+// each spending budget's stages (fallback [80, 100]) drive alerts and bar colours instead of the fixed 80% rule.
 const ALERT_THRESH_MAX = 10, ALERT_THRESH_PCT_MAX = 1000;
+const DEFAULT_ALERT_THRESHOLDS = [80, 100];
 const budgetAlertThresholdsOn = () => !!(state.general && state.general.budgetAlertThresholds);
-const budgetThresholds = (t) => (t && Array.isArray(t.alertThresholds) && t.alertThresholds.length ? t.alertThresholds : [100]);
+const budgetThresholds = (t) => (t && Array.isArray(t.alertThresholds) && t.alertThresholds.length ? t.alertThresholds : DEFAULT_ALERT_THRESHOLDS.slice());
 function reachedBudgetStage(spentMinor, limitMinor, thresholds) {
   if (!(limitMinor > 0)) return null;
   let hit = null;
@@ -2604,7 +2605,7 @@ const AMT_HELP = [N_("Spending and income"), [
   N_("With Color only, spending and income differ only by color and by the icon in front of each row."),
 ]];
 const BUDGET_ALERTS_HELP = [N_("Budget alert thresholds"), [
-  N_("When on, each spending budget can alert at one or more percentages you choose (such as 80%, 100%, 110%). Default is 100%."),
+  N_("When on, each spending budget can alert at one or more percentages you choose (such as 80%, 100%, 110%). Default is 80% and 100%."),
   N_("When off, budgets alert at 80% and over budget as before. Any thresholds you saved are kept."),
 ]];
 function openSyncHelp(which) {
@@ -3597,7 +3598,7 @@ function openTagDialog(kind, editId) {
     noteField(t && t.memo, __("What this category includes or leaves out…"), "f-note"),
     submitFor(role)));
   const form = $("#dialogForm"), el = form.elements;
-  let thresh = t && Array.isArray(t.alertThresholds) && t.alertThresholds.length ? t.alertThresholds.map(String) : ["100"];
+  let thresh = t && Array.isArray(t.alertThresholds) && t.alertThresholds.length ? t.alertThresholds.map(String) : DEFAULT_ALERT_THRESHOLDS.map(String);
   const drawThresh = (focusIdx) => {
     const row = $("#threshRow");
     if (!row) return;

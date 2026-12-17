@@ -1716,8 +1716,8 @@ components:
           description: >-
             A spending budget's alert threshold percentages (ADR 0033), sorted
             ascending, unique whole numbers 1-1000, at most 10. Used when
-            Settings.general.budgetAlertThresholds is true (default [100] when
-            unset). On PUT, leaving the field out keeps stored thresholds;
+            Settings.general.budgetAlertThresholds is true (default [80, 100]
+            when unset). On PUT, leaving the field out keeps stored thresholds;
             sending [] clears them. Dropped on plain categories and income
             budgets.
           maxItems: 10
@@ -1753,7 +1753,10 @@ components:
           items: { $ref: "#/components/schemas/BudgetAmount" }
         alertThresholds:
           type: array
-          description: Spending budgets with custom alert thresholds only (ADR 0033).
+          description: >-
+            A spending budget's alert thresholds in effect (ADR 0033): the
+            stored list, or [80, 100] when none are stored. Omitted for income
+            budgets.
           items: { type: integer, minimum: 1, maximum: 1000 }
     TagView:
       type: object
@@ -1779,7 +1782,7 @@ components:
         countTransfers: { type: boolean, description: "Present (true) when the budget counts transfers between own accounts (ADR 0029)." }
         alertThresholds:
           type: array
-          description: "With a spending budget: custom alert threshold percentages (ADR 0033)."
+          description: "With a spending budget: the alert thresholds in effect (ADR 0033), [80, 100] when none are stored."
           items: { type: integer, minimum: 1, maximum: 1000 }
         remainingMinor: { type: integer, format: int64, description: "limitMinor − spentMinor; for an income budget what is still to come, negative above the target." }
     Reserve:

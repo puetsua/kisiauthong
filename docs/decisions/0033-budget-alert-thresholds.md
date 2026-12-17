@@ -12,10 +12,10 @@ rounded usage reached 80% and an over-budget alert when spending exceeded 100%
 (with Dashboard and merge bars following the same 80%/100% split, and running
 Tags page cards turning amber when ahead of an even pace and red above 100%).
 
-Users wanted control over when a spending budget alerts: a single threshold
-(such as 100%, the default), a lower warning threshold (such as 80%), values
-above 100% (such as 110%), or several stages in one period (such as 80, 100,
-110). Users who do not want this configuration asked for a Settings switch so
+Users wanted control over when a spending budget alerts: the default pair of
+80% and 100%, a single threshold, values above 100% (such as 110%), or several
+stages in one period (such as 80, 100, 110). Users who do not want this
+configuration asked for a Settings switch so
 that, when off, the app behaves exactly as in 0.10.0 and shows no threshold
 controls in the tag form.
 
@@ -33,7 +33,8 @@ controls in the tag form.
 - **Thresholds per spending budget tag.** `tags.alert_thresholds` (migration
   24) stores a JSON array of sorted, unique whole-number percentages (`1–1000`,
   up to 10 entries), or `""` when unset. The API field is `alertThresholds`.
-  - When unset, a spending budget falls back to `[100]`.
+  - When unset, a spending budget falls back to `[80, 100]`, so turning the
+    feature on keeps the existing 80% warning and adds the 100% stage.
   - Server validation enforces whole numbers in `1..1000`, no duplicates,
     maximum count 10, and sorts ascending.
   - On `PUT /api/tags/{id}`, omitting `alertThresholds` preserves stored
@@ -58,7 +59,7 @@ controls in the tag form.
 - **Tag form UI.** Rendered only when the switch is on and Type is Budget (not
   Category or Income target): a compact wrapping row (`.threshrow`) of numeric
   `%` inputs with remove `✕` (disabled on the last entry) and `+ Add`
-  (disabled at 10 entries), defaulting to `[100]`.
+  (disabled at 10 entries), defaulting to `[80, 100]`.
 - **Export, merge, API and MCP.** `alertThresholds` travels with tags through
   `/api/export` (and JSON import/restore), `/api/state`, `/api/tags/{id}/budget`,
   tag merge and merge undo (ADR 0017; `budget-stage:` keys of merged sources

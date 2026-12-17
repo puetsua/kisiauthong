@@ -13,7 +13,25 @@ import (
 )
 
 // Budget alert thresholds (issue #215, ADR 0033): per-user Settings switch (off by default)
-// and per-spending-budget percentage stages (fallback [100] when unset).
+// and per-spending-budget percentage stages (fallback [80, 100] when unset).
+
+func TestEffectiveAlertThresholds(t *testing.T) {
+	if got := effectiveAlertThresholds(nil); !slices.Equal(got, []int{80, 100}) {
+		t.Fatalf("nil: %v", got)
+	}
+	if got := effectiveAlertThresholds([]int{}); !slices.Equal(got, []int{80, 100}) {
+		t.Fatalf("empty: %v", got)
+	}
+	got := effectiveAlertThresholds(nil)
+	got[0] = 1
+	if !slices.Equal(defaultAlertThresholds, []int{80, 100}) {
+		t.Fatal("effectiveAlertThresholds mutated the default")
+	}
+	custom := []int{90, 110}
+	if got := effectiveAlertThresholds(custom); !slices.Equal(got, custom) {
+		t.Fatalf("custom: %v", got)
+	}
+}
 
 func TestBudgetAlertThresholdSetting(t *testing.T) {
 	srv, s := testServer(t)
@@ -182,16 +200,60 @@ func TestBudgetAlertThresholdsStateExportImportAndMCP(t *testing.T) {
 		t.Errorf("budget endpoint alertThresholds: %s", raw)
 	}
 
+	// an unset spending budget stays empty in storage and falls back to [80, 100] on read
+	var bare Tag
+	if code := c.do("POST", "/api/tags", map[string]interface{}{
+		"name": "[TEST] Bare", "currency": "TWD", "limitMinor": 100000,
+	}, &bare); code != 201 || len(bare.AlertThresholds) != 0 {
+		t.Fatalf("unset stays empty on write: %d %+v", code, bare)
+	}
+	var bareView map[string]interface{}
+	if code := c.do("GET", "/api/tags/"+bare.ID+"/budget", nil, &bareView); code != 200 {
+		t.Fatalf("bare budget: %d", code)
+	}
+	if raw, _ := json.Marshal(bareView["alertThresholds"]); string(raw) != "[80,100]" {
+		t.Errorf("unset spending budget fallback: %s", raw)
+	}
+	var inc Tag
+	if code := c.do("POST", "/api/tags", map[string]interface{}{
+		"name": "[TEST] Target", "currency": "TWD", "limitMinor": 100000, "budgetKind": "income",
+	}, &inc); code != 201 {
+		t.Fatalf("income: %d", code)
+	}
+	var incView map[string]interface{}
+	if code := c.do("GET", "/api/tags/"+inc.ID+"/budget", nil, &incView); code != 200 {
+		t.Fatalf("income budget: %d", code)
+	}
+	if _, ok := incView["alertThresholds"]; ok {
+		t.Errorf("income budget should not carry alert thresholds: %v", incView["alertThresholds"])
+	}
+	if code := c.do("GET", "/api/state", nil, &st); code != 200 {
+		t.Fatalf("state after bare: %d", code)
+	}
+	for _, x := range st.Tags {
+		if x["id"] == bare.ID {
+			if raw, _ := json.Marshal(x["alertThresholds"]); string(raw) != "[80,100]" {
+				t.Errorf("state unset fallback: %s", raw)
+			}
+		}
+	}
+
 	// /api/export carries alertThresholds, and importing back into a fresh book preserves them
 	var exported Data
 	if code := c.do("GET", "/api/export", nil, &exported); code != 200 {
 		t.Fatalf("export: %d", code)
 	}
-	var expTag *Tag
+	var expTag, expBare *Tag
 	for i := range exported.Tags {
-		if exported.Tags[i].ID == tag.ID {
+		switch exported.Tags[i].ID {
+		case tag.ID:
 			expTag = &exported.Tags[i]
+		case bare.ID:
+			expBare = &exported.Tags[i]
 		}
+	}
+	if expBare == nil || len(expBare.AlertThresholds) != 0 {
+		t.Fatalf("export keeps an unset list empty: %+v", expBare)
 	}
 	if expTag == nil || !slices.Equal(expTag.AlertThresholds, []int{80, 100, 110}) {
 		t.Fatalf("export tag: %+v", expTag)
@@ -234,7 +296,7 @@ func TestBudgetAlertThresholdsStateExportImportAndMCP(t *testing.T) {
 		}
 	}
 	_ = json.Unmarshal(js, &v)
-	sawGroc, sawMCP := false, false
+	sawGroc, sawMCP, sawBare := false, false, false
 	for _, cat := range v.Categories {
 		switch cat.Name {
 		case "[TEST] Groceries":
@@ -247,10 +309,19 @@ func TestBudgetAlertThresholdsStateExportImportAndMCP(t *testing.T) {
 			if b, _ := json.Marshal(cat.Budget["alertThresholds"]); string(b) != "[75,120]" {
 				t.Errorf("mcp MCP alertThresholds: %s", b)
 			}
+		case "[TEST] Bare":
+			sawBare = true
+			if b, _ := json.Marshal(cat.Budget["alertThresholds"]); string(b) != "[80,100]" {
+				t.Errorf("mcp unset fallback: %s", b)
+			}
+		case "[TEST] Target":
+			if _, ok := cat.Budget["alertThresholds"]; ok {
+				t.Errorf("mcp income should not carry alert thresholds")
+			}
 		}
 	}
-	if !sawGroc || !sawMCP {
-		t.Errorf("mcp categories missing: groc=%v mcp=%v", sawGroc, sawMCP)
+	if !sawGroc || !sawMCP || !sawBare {
+		t.Errorf("mcp categories missing: groc=%v mcp=%v bare=%v", sawGroc, sawMCP, sawBare)
 	}
 }
 

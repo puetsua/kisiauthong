@@ -3431,7 +3431,7 @@ later.push(["budget alert thresholds: stages, notifications, bars, settings, and
   t.state.general = { defaultCurrency: "TWD", currencies: ["TWD"], budgetAlertThresholds: true };
   notes = t.allNotifications();
   assert.ok(!notes.some((x) => x.key.includes("b-low")), "ON: below 80% silent");
-  assert.ok(!notes.some((x) => x.key.includes("b-85def")), "ON: unset thresholds fallback [100], so 85% silent");
+  assert.strictEqual(byKey("budget-stage:b-85def:2026-12-01:80").level, "warn", "ON: unset thresholds fall back to [80, 100]");
   assert.ok(!notes.some((x) => x.key.includes("b-inc")), "ON: income target silent");
   assert.strictEqual(byKey("budget-stage:b-85:2026-12-01:80").level, "warn");
   assert.strictEqual(byKey("budget-stage:b-100:2026-12-01:100").level, "over", "ON: 100% stage alerts at exactly 100%");
@@ -3441,7 +3441,8 @@ later.push(["budget alert thresholds: stages, notifications, bars, settings, and
 
   // Per-stage dismissal: dismissing 80% does not silence 100%
   t.state.dismissed = ["budget-stage:b-85:2026-12-01:80"];
-  assert.ok(!t.notifications().some((x) => x.key.includes("b-85")), "dismissed stage 80 hidden");
+  assert.ok(!t.notifications().some((x) => x.key === "budget-stage:b-85:2026-12-01:80"), "dismissed stage 80 hidden");
+  assert.ok(t.notifications().some((x) => x.key === "budget-stage:b-85def:2026-12-01:80"), "dismissing one budget does not hide another");
   t.state.data = baseData([mkBud("b-85", "EightyFive", 100000, 100000, [80, 100, 110])]);
   assert.ok(t.notifications().some((x) => x.key === "budget-stage:b-85:2026-12-01:100"), "reaching stage 100 raises new alert");
 
@@ -3449,11 +3450,11 @@ later.push(["budget alert thresholds: stages, notifications, bars, settings, and
   t.state.data = baseData(tags);
   assert.strictEqual(t.budgetStageCls(tags[0]), "", "ON: 70% normal");
   assert.strictEqual(t.budgetStageCls(tags[1]), "warn", "ON: 85% with [80,100,110] warn");
-  assert.strictEqual(t.budgetStageCls(tags[2]), "", "ON: 85% with default [100] normal (80% rule replaced)");
+  assert.strictEqual(t.budgetStageCls(tags[2]), "warn", "ON: 85% with default [80, 100] is warn");
   assert.strictEqual(t.budgetStageCls(tags[3]), "over", "ON: 100% with [80,100,110] over");
   assert.strictEqual(t.budgetStageCls(tags[5]), "over", "ON: 110% over");
   assert.match(t.budgetCard(tags[1]), /class="tcard bcard warn"/, "ON: running card at 85% behind pace still warn due to 80% stage");
-  assert.match(t.budgetCard(tags[2]), /class="tcard bcard "/, "ON: running card at 85% behind pace with default [100] is normal");
+  assert.match(t.budgetCard(tags[2]), /class="tcard bcard warn"/, "ON: running card at 85% behind pace is warn because of the default 80% stage");
   assert.match(t.budgetCard(tags[3]), /class="tcard bcard over"/, "ON: running card at exact 100% is over");
   // Pace amber stays on running card when ahead of pace even below any stage
   t.state.data = { ...baseData(tags), today: "2026-12-05" }; // ~16% elapsed
@@ -3486,6 +3487,9 @@ later.push(["budget alert thresholds: stages, notifications, bars, settings, and
     t.openTagDialog(null, "b-85");
     assert.match(body.innerHTML, /id="threshRow"/, "ON: threshold UI rendered for Budget");
     assert.match($el("#threshRow").innerHTML, /value="80"[\s\S]*value="100"[\s\S]*value="110"/, "ON: existing thresholds pre-filled");
+    t.openTagDialog("budget");
+    assert.match($el("#threshRow").innerHTML, /value="80"[\s\S]*value="100"/, "ON: a new budget defaults to 80 and 100");
+    assert.doesNotMatch($el("#threshRow").innerHTML, /value="110"/, "ON: the default rows are only 80 and 100");
     assert.strictEqual(alertsStub.hidden, false, "ON: visible for Budget");
     formEl.elements = mkEls("income");
     t.openTagDialog("income");

@@ -97,7 +97,7 @@ type Tag struct {
 	// "" when the tag has no budget
 	BudgetKind string `json:"budgetKind,omitempty"`
 	// AlertThresholds: sorted whole-number percentages (1-1000) where a spending budget alerts
-	// when the user turns on Settings -> Budget alert thresholds (ADR 0033); empty falls back to [100].
+	// when the user turns on Settings -> Budget alert thresholds (ADR 0033); empty falls back to [80, 100].
 	AlertThresholds []int `json:"alertThresholds,omitempty"`
 }
 

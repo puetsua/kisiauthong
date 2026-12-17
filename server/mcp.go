@@ -327,7 +327,7 @@ func init() {
 			"periodEvery":     integer("Budget period length in periods, e.g. 2 with weekly for every two weeks"),
 			"note":            str("Optional free-text note for the user's own records, up to 4000 characters"),
 			"countTransfers":  map[string]interface{}{"type": "boolean", "description": "With a budget: also count transfers between own accounts that carry the category (off by default)"},
-			"alertThresholds": map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "integer", "minimum": 1, "maximum": 1000}, "description": "With a spending budget: whole-number percentage stages (1-1000, up to 10) for alerts when Settings -> Budget alert thresholds is on (default [100])"},
+			"alertThresholds": map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "integer", "minimum": 1, "maximum": 1000}, "description": "With a spending budget: whole-number percentage stages (1-1000, up to 10) for alerts when Settings -> Budget alert thresholds is on (default [80, 100] when unset)"},
 		}, "name"), toolCreateTag},
 		{"merge_tags", "Merge categories the user chose into one: every transaction, template and dashboard widget with a merged category gets the kept one instead (once), and the merged ones are deleted. Only merge tags the user asked to merge; similar names may be kept apart on purpose. Use dryRun first to see what changes. The result has a mergeId that the web app can undo.", ScopeTags, obj(map[string]interface{}{
 			"targetId":   str("The category to keep"),
@@ -444,8 +444,8 @@ func toolListTags(b *Book, raw json.RawMessage) (map[string]interface{}, error) 
 				}
 				bud["amounts"] = hist
 			}
-			if len(t.AlertThresholds) > 0 && budgetKindOf(t) == BudgetSpending {
-				bud["alertThresholds"] = t.AlertThresholds
+			if budgetKindOf(t) == BudgetSpending {
+				bud["alertThresholds"] = effectiveAlertThresholds(t.AlertThresholds)
 			}
 			m["budget"] = bud
 		}

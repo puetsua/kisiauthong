@@ -238,7 +238,7 @@ const I18N = {
     "Budget alert thresholds": "預算比例提醒",
     "Set alert percentages per budget": "為各預算自訂比例提醒",
     "Budget alert thresholds saved.": "預算比例提醒設定已儲存。",
-    "When on, each spending budget can alert at one or more percentages you choose (such as 80%, 100%, 110%). Default is 100%.": "開啟後，每個支出預算可設定一或多個提醒比例（例如 80%、100%、110%），預設為 100%。",
+    "When on, each spending budget can alert at one or more percentages you choose (such as 80%, 100%, 110%). Default is 80% and 100%.": "開啟後，每個支出預算可設定一或多個提醒比例（例如 80%、100%、110%），預設為 80% 與 100%。",
     "When off, budgets alert at 80% and over budget as before. Any thresholds you saved are kept.": "關閉時，維持原本的 80% 與超支提醒，先前儲存的提醒比例會保留。",
     "Alert thresholds": "提醒比例",
     "Alert threshold (%)": "提醒比例（%）",
