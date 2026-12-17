@@ -1400,7 +1400,11 @@ function screenTransactions(v) {
   state.scrollToExpected = false;
 }
 
-const owedText = (a) => __("{owed} owed of {limit} ({pct}%)", { owed: fmt(a.owedMinor, a.currency), limit: fmt(a.limitMinor, a.currency), pct: Math.round((a.utilisation || 0) * 100) });
+// Available credit: the server's limit minus what is owed (owed is max(0, −balance)).
+// A percentage beside this amount could be read as usage or as what remains, so the
+// line has none. The bar, and a limit alert's title, still state usage.
+const creditAvailableMinor = (a) => a.limitMinor - (a.owedMinor != null ? a.owedMinor : Math.max(0, -(a.balanceMinor || 0)));
+const availableText = (a) => __("Available balance {available} / limit {limit}", { available: fmt(creditAvailableMinor(a), a.currency), limit: fmt(a.limitMinor, a.currency) });
 // Account icons (ADR 0005): accounts have no type, the user picks an icon. 24px stroke paths.
 const ACCOUNT_ICONS = {
   bank: [N_("Bank"), "M3 10h18M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18M12 3l9 5H3z"],
@@ -1441,7 +1445,8 @@ function accountCard(a, opts = {}) {
   if (a.limitMinor) {
     // spending from a card holds against its limit
     const u = Math.min(100, (a.utilisation || 0) * 100), h = Math.min(100 - u, held / a.limitMinor * 100);
-    detail = `<span class="bar${held ? " split" : ""}">${held ? seg(barCls(u), u) + seg("sched", h) : `<i class="${barCls(u)}" style="width:${u}%"></i>`}</span><span class="tfoot"><small>${esc(owedText(a))}</small>${heldLine}</span>`;
+    const over = creditAvailableMinor(a) < 0;
+    detail = `<span class="bar${held ? " split" : ""}">${held ? seg(barCls(u), u) + seg("sched", h) : `<i class="${barCls(u)}" style="width:${u}%"></i>`}</span><span class="tfoot"><small${over ? ` class="neg"` : ""}>${esc(availableText(a))}</small>${heldLine}</span>`;
   } else if (a.reservedMinor > 0 || held > 0) {
     // reserving or scheduling more than the balance is allowed (spending never touches a reserve), but it shows
     const over = a.freeMinor < 0, base = Math.max(0, a.balanceMinor);
@@ -3874,7 +3879,7 @@ function allNotifications() {
   });
   d.accounts.filter((a) => a.limitMinor && (a.utilisation || 0) >= 0.8).forEach((a) => out.push({
     key: `credit:${a.id}:${month}`, rank: 2, level: a.utilisation > 1 ? "over" : "warn", icon: noteIcon("card"),
-    title: __("{name} is at {pct}% of its limit", { name: a.name, pct: Math.round(a.utilisation * 100) }), body: owedText(a), open: () => openAccountDialog(a.id),
+    title: __("{name} is at {pct}% of its limit", { name: a.name, pct: Math.round(a.utilisation * 100) }), body: availableText(a), open: () => openAccountDialog(a.id),
   }));
   d.reserves.filter((r) => r.targetMinor > 0).forEach((r) => {
     const amounts = { saved: fmt(r.savedMinor, r.currency), target: fmt(r.targetMinor, r.currency) }, open = () => { location.hash = reserveURL(r.id, tagRange(), ""); };
