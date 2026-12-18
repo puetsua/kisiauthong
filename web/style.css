@@ -660,6 +660,15 @@ dialog .amtrows input{margin:0;padding:6px 8px;text-align:right;font-variant-num
 .xbtn:hover:not(:disabled){background:var(--hover);color:var(--ink)}
 .xbtn:disabled{opacity:.35;cursor:default}
 .subfoot{display:flex;justify-content:flex-end;margin-top:14px}
+/* per-budget alert thresholds (issue #215, ADR 0033): compact wrapping % inputs with remove x and + Add */
+.threshrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}
+.threshitem{display:inline-flex;align-items:center;border:1px solid var(--fieldline);border-radius:6px;background:var(--field);padding:0 2px 0 6px}
+.threshitem:focus-within{outline:2px solid var(--accent);outline-offset:-1px}
+dialog .threshitem input{width:4.4em;margin:0;padding:8px 4px;border:0;background:none;outline:none;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
+.threshpct{color:var(--muted);font-size:.92rem;padding-right:2px}
+.threshitem .xbtn{width:32px;height:36px;display:grid;place-items:center;flex:none}
+.threshrow .smallbtn{min-height:38px}
+@media (max-width:800px){.threshitem .xbtn{width:36px;height:40px}.threshrow .smallbtn{min-height:40px}}
 .iconpick{grid-column:1/-1;border:0;padding:0;margin:14px 0 0;display:flex;flex-wrap:wrap;gap:8px}
 .iconpick legend{font-size:.86rem;color:var(--muted);padding:0;margin-bottom:6px}
 dialog .iconpick label{margin:0;display:block;cursor:pointer}
@@ -736,6 +745,7 @@ dialog .iconpick label{margin:0;display:block;cursor:pointer}
 .sc .modeseg{margin-top:0}
 /* Settings → Appearance → Sync (ADR 0027): two checkboxes, then where the themes stand */
 .checkrow{display:flex;gap:10px;align-items:center;margin:0 0 8px;font-size:.95rem;color:var(--ink);cursor:pointer}
+.sc>.checkrow:last-child{margin-bottom:0}
 .checkrow input,.sc .checkrow input{width:18px;height:18px;margin:0;padding:0;flex:none;accent-color:var(--accent)} /* not .sc input's full-width field */
 .syncstate{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;margin:10px 0 0;font-size:.88rem;color:var(--muted)}
 .syncstate .dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}

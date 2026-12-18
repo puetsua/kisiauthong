@@ -3,7 +3,9 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -121,6 +123,71 @@ func budgetKindCol(t Tag) string {
 	return BudgetSpending
 }
 
+// Budget alert thresholds (issue #215, ADR 0033): optional sorted list of whole-number
+// percentages (1–1000, at most 10) on a spending budget. Empty storage means unset.
+// When the Settings switch is on, an unset spending budget uses defaultAlertThresholds.
+const (
+	maxAlertThresholds   = 10
+	maxAlertThresholdPct = 1000
+)
+
+// defaultAlertThresholds is the stage list an unset spending budget uses when
+// Settings → Budget alert thresholds is on. It keeps the previous 80% warning
+// and adds the 100% stage. Empty storage stays empty; callers that show or
+// evaluate stages use effectiveAlertThresholds.
+var defaultAlertThresholds = []int{80, 100}
+
+func effectiveAlertThresholds(list []int) []int {
+	if len(list) == 0 {
+		return slices.Clone(defaultAlertThresholds)
+	}
+	return list
+}
+
+func normalizeAlertThresholds(list []int) ([]int, error) {
+	if len(list) == 0 {
+		return nil, nil
+	}
+	if len(list) > maxAlertThresholds {
+		return nil, fmt.Errorf("alertThresholds: %d entries at most", maxAlertThresholds)
+	}
+	out := slices.Clone(list)
+	for _, v := range out {
+		if v < 1 || v > maxAlertThresholdPct {
+			return nil, fmt.Errorf("alertThresholds: every threshold must be 1-%d", maxAlertThresholdPct)
+		}
+	}
+	slices.Sort(out)
+	for i := 1; i < len(out); i++ {
+		if out[i] == out[i-1] {
+			return nil, fmt.Errorf("alertThresholds: %d is listed twice", out[i])
+		}
+	}
+	return out, nil
+}
+
+func encodeAlertThresholds(list []int) string {
+	if len(list) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(list)
+	return string(b)
+}
+
+func decodeAlertThresholds(s string) ([]int, error) {
+	if s == "" {
+		return nil, nil
+	}
+	var out []int
+	if err := json.Unmarshal([]byte(s), &out); err != nil {
+		return nil, err
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return out, nil
+}
+
 // normalizeTag validates a tag: a category, a budget when it has a limit (ADR 0004, 0013).
 func normalizeTag(t *Tag) error {
 	if err := validMemo(&t.Memo); err != nil {
@@ -129,7 +196,7 @@ func normalizeTag(t *Tag) error {
 	t.Currency = normCurrency(t.Currency)
 	{
 		if t.LimitMinor == nil {
-			t.Cycle, t.CycleEvery, t.CycleStart, t.CycleEnd, t.Currency, t.CountTransfers, t.BudgetKind = "", 0, "", "", "", false, ""
+			t.Cycle, t.CycleEvery, t.CycleStart, t.CycleEnd, t.Currency, t.CountTransfers, t.BudgetKind, t.AlertThresholds = "", 0, "", "", "", false, "", nil
 			return nil
 		}
 		if *t.LimitMinor <= 0 {
@@ -138,7 +205,12 @@ func normalizeTag(t *Tag) error {
 		switch t.BudgetKind {
 		case "", BudgetSpending:
 			t.BudgetKind = BudgetSpending
+			var err error
+			if t.AlertThresholds, err = normalizeAlertThresholds(t.AlertThresholds); err != nil {
+				return err
+			}
 		case BudgetIncome:
+			t.AlertThresholds = nil // income targets never alert (ADR 0032, 0033)
 		default:
 			return fmt.Errorf("budgetKind must be spending or income")
 		}

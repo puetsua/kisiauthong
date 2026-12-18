@@ -319,14 +319,15 @@ func init() {
 			"note":           str("Optional free-text note for the user's own records, up to 4000 characters"),
 		}, "name"), toolCreateAccount},
 		{"create_tag", "Create a category, optionally with a budget: a spending limit, or an income target.", ScopeTags, obj(map[string]interface{}{
-			"name":           str("Name"),
-			"currency":       str("ISO 4217 code of the budget"),
-			"budget":         num("Budget per period, decimal: the spending limit, or the income target"),
-			"budgetKind":     enum("With a budget: what it tracks (spending by default). An income target counts tagged income less tagged spending", "spending", "income"),
-			"period":         enum("Budget period (monthly by default)", "daily", "weekly", "monthly", "yearly"),
-			"periodEvery":    integer("Budget period length in periods, e.g. 2 with weekly for every two weeks"),
-			"note":           str("Optional free-text note for the user's own records, up to 4000 characters"),
-			"countTransfers": map[string]interface{}{"type": "boolean", "description": "With a budget: also count transfers between own accounts that carry the category (off by default)"},
+			"name":            str("Name"),
+			"currency":        str("ISO 4217 code of the budget"),
+			"budget":          num("Budget per period, decimal: the spending limit, or the income target"),
+			"budgetKind":      enum("With a budget: what it tracks (spending by default). An income target counts tagged income less tagged spending", "spending", "income"),
+			"period":          enum("Budget period (monthly by default)", "daily", "weekly", "monthly", "yearly"),
+			"periodEvery":     integer("Budget period length in periods, e.g. 2 with weekly for every two weeks"),
+			"note":            str("Optional free-text note for the user's own records, up to 4000 characters"),
+			"countTransfers":  map[string]interface{}{"type": "boolean", "description": "With a budget: also count transfers between own accounts that carry the category (off by default)"},
+			"alertThresholds": map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "integer", "minimum": 1, "maximum": 1000}, "description": "With a spending budget: whole-number percentage stages (1-1000, up to 10) for alerts when Settings -> Budget alert thresholds is on (default [80, 100] when unset)"},
 		}, "name"), toolCreateTag},
 		{"merge_tags", "Merge categories the user chose into one: every transaction, template and dashboard widget with a merged category gets the kept one instead (once), and the merged ones are deleted. Only merge tags the user asked to merge; similar names may be kept apart on purpose. Use dryRun first to see what changes. The result has a mergeId that the web app can undo.", ScopeTags, obj(map[string]interface{}{
 			"targetId":   str("The category to keep"),
@@ -442,6 +443,9 @@ func toolListTags(b *Book, raw json.RawMessage) (map[string]interface{}, error) 
 					hist = append(hist, e)
 				}
 				bud["amounts"] = hist
+			}
+			if budgetKindOf(t) == BudgetSpending {
+				bud["alertThresholds"] = effectiveAlertThresholds(t.AlertThresholds)
 			}
 			m["budget"] = bud
 		}
@@ -929,12 +933,13 @@ func toolCreateTag(b *Book, raw json.RawMessage) (map[string]interface{}, error)
 		BudgetKind                   string
 		PeriodEvery                  int
 		CountTransfers               bool
+		AlertThresholds              []int
 	}](raw)
 	if err != nil {
 		return nil, err
 	}
 	t := Tag{ID: newID("tag"), Name: strings.TrimSpace(in.Name), Currency: normCurrency(in.Currency),
-		Cycle: in.Period, CycleEvery: in.PeriodEvery, Memo: in.Note, CountTransfers: in.CountTransfers, BudgetKind: in.BudgetKind}
+		Cycle: in.Period, CycleEvery: in.PeriodEvery, Memo: in.Note, CountTransfers: in.CountTransfers, BudgetKind: in.BudgetKind, AlertThresholds: in.AlertThresholds}
 	if t.Name == "" {
 		return nil, fmt.Errorf("name required")
 	}

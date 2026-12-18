@@ -96,6 +96,9 @@ type Tag struct {
 	// BudgetKind: what a budget tracks (ADR 0032), "spending" (a limit) or "income" (a target);
 	// "" when the tag has no budget
 	BudgetKind string `json:"budgetKind,omitempty"`
+	// AlertThresholds: sorted whole-number percentages (1-1000) where a spending budget alerts
+	// when the user turns on Settings -> Budget alert thresholds (ADR 0033); empty falls back to [80, 100].
+	AlertThresholds []int `json:"alertThresholds,omitempty"`
 }
 
 // Reserve earmarks money in own accounts, optionally toward a target (ADR 0013).

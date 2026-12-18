@@ -311,6 +311,42 @@ const tagName = (id) => (state.data.tags.find((t) => t.id === id) || {}).name ||
 const signed = (t) => { const k = flow(t); return k === "income" ? "+" : k === "expense" ? "−" : ""; };
 // spending exactly the limit uses it up but is not over it
 const barCls = (p) => p > 100 ? "over" : p >= 80 ? "warn" : "";
+// Budget alert thresholds (issue #215, ADR 0033): when Settings → Budget alert thresholds is on,
+// each spending budget's stages (fallback [80, 100]) drive alerts and bar colours instead of the fixed 80% rule.
+const ALERT_THRESH_MAX = 10, ALERT_THRESH_PCT_MAX = 1000;
+const DEFAULT_ALERT_THRESHOLDS = [80, 100];
+const budgetAlertThresholdsOn = () => !!(state.general && state.general.budgetAlertThresholds);
+const budgetThresholds = (t) => (t && Array.isArray(t.alertThresholds) && t.alertThresholds.length ? t.alertThresholds : DEFAULT_ALERT_THRESHOLDS.slice());
+function reachedBudgetStage(spentMinor, limitMinor, thresholds) {
+  if (!(limitMinor > 0)) return null;
+  let hit = null;
+  for (const s of thresholds) {
+    if (spentMinor * 100 >= limitMinor * s) hit = s;
+    else break;
+  }
+  return hit;
+}
+function budgetStageCls(t, spentMinor = t.spentMinor, limitMinor = t.limitMinor) {
+  if (!budgetAlertThresholdsOn()) return barCls(limitMinor > 0 ? spentMinor / limitMinor * 100 : 0);
+  const s = reachedBudgetStage(spentMinor, limitMinor, budgetThresholds(t));
+  return s === null ? "" : s >= 100 ? "over" : "warn";
+}
+function parseAlertThresholds(values) {
+  const nums = [], seen = new Set();
+  for (let i = 0; i < values.length; i++) {
+    const raw = String(values[i] ?? "").trim();
+    if (!/^\d+$/.test(raw)) return { error: __("Alert thresholds must be whole numbers from 1 to {max}.", { max: ALERT_THRESH_PCT_MAX }), index: i };
+    const n = parseInt(raw, 10);
+    if (n < 1 || n > ALERT_THRESH_PCT_MAX) return { error: __("Alert thresholds must be whole numbers from 1 to {max}.", { max: ALERT_THRESH_PCT_MAX }), index: i };
+    if (seen.has(n)) return { error: __("Each alert threshold can only be listed once."), index: i };
+    seen.add(n);
+    nums.push(n);
+  }
+  if (!nums.length) return { error: __("Enter at least one alert threshold."), index: 0 };
+  if (nums.length > ALERT_THRESH_MAX) return { error: __("At most {max} alert thresholds.", { max: ALERT_THRESH_MAX }), index: ALERT_THRESH_MAX };
+  nums.sort((a, b) => a - b);
+  return { values: nums };
+}
 // a cell or header with nowrap keeps its text on one line on wide screens (a date, a one-word status)
 const cellCls = (c) => [c.num && "num", c.nowrap && "nowrap"].filter(Boolean).join(" ");
 function table(headers, rows) {
@@ -387,7 +423,7 @@ const WIDGET_COLS = {
   budgets: [
     { key: "name", label: N_("Budget"), on: 1, v: (t) => `<button class="titlelink" data-detail-tag="${esc(t.id)}">${esc(t.name)}</button>` },
     { key: "spent", label: N_("Spent"), on: 1, v: (t) => ofAmount(t.spentMinor, t.limitMinor, t.currency) },
-    { key: "progress", label: N_("Progress"), on: 1, v: (t) => bar(t.pct, barCls(t.pct)) },
+    { key: "progress", label: N_("Progress"), on: 1, v: (t) => bar(t.pct, budgetStageCls(t)) },
     { key: "used", label: N_("Used"), num: 1, v: (t) => pctFmt(t.pct) },
     { key: "limit", label: N_("Limit"), num: 1, v: (t) => fmt(t.limitMinor, t.currency) },
     { key: "remaining", label: N_("Remaining"), on: 1, num: 1, v: (t) => fmt(t.remainingMinor, t.currency) },
@@ -1656,8 +1692,16 @@ function budgetCard(t) {
   const started = today >= t.periodStart, ended = today > t.periodEnd;
   const elapsed = !started ? 0 : ended ? 100 : spanDays(t.periodStart, today) / total * 100;
   const daysLeft = started && !ended ? spanDays(today, t.periodEnd) : 0;
-  const running = started && !ended, ahead = running && p <= 100 && p > elapsed;
-  const cls = running ? (p > 100 ? "over" : ahead ? "warn" : "") : barCls(p);
+  const running = started && !ended;
+  let ahead, cls;
+  if (budgetAlertThresholdsOn()) {
+    const sCls = budgetStageCls(t);
+    ahead = running && sCls !== "over" && p <= 100 && p > elapsed;
+    cls = sCls === "over" ? "over" : (sCls === "warn" || ahead) ? "warn" : "";
+  } else {
+    ahead = running && p <= 100 && p > elapsed;
+    cls = running ? (p > 100 ? "over" : ahead ? "warn" : "") : barCls(p);
+  }
   const left = t.remainingMinor >= 0 ? __("{amount} left", { amount: fmt(t.remainingMinor, t.currency) }) : __("{amount} over", { amount: fmt(-t.remainingMinor, t.currency) });
   const when = !started ? __("Starts {date}", { date: dayLabel(t.periodStart) }) : ended ? __("Ended {date}", { date: dayLabel(t.periodEnd) })
     : __("{n} day(s) left", { n: daysLeft });
@@ -1995,7 +2039,7 @@ function openMergeDialog(ids) {
       const income = isIncomeBudget(kept), net = live.filter((t) => t.currency === kept.currency && t.date >= kept.periodStart && t.date <= kept.periodEnd)
         .reduce((n, t) => n + (netDelta(t, kept) || 0), 0), spent = income ? net : -net;
       const pct = kept.limitMinor > 0 ? spent / kept.limitMinor * 100 : 0;
-      budgetHTML = `<span class="bamount"><b>${fmt(spent, kept.currency)}</b> <small>${esc(income ? __("of target {limit}", { limit: fmt(kept.limitMinor, kept.currency) }) : __("of {limit}", { limit: fmt(kept.limitMinor, kept.currency) }))}</small></span>${bar(pct, income ? (pct >= 100 ? "in" : "") : barCls(pct))}<small>${esc(budgetPeriodText(kept, true))}</small>`;
+      budgetHTML = `<span class="bamount"><b>${fmt(spent, kept.currency)}</b> <small>${esc(income ? __("of target {limit}", { limit: fmt(kept.limitMinor, kept.currency) }) : __("of {limit}", { limit: fmt(kept.limitMinor, kept.currency) }))}</small></span>${bar(pct, income ? (pct >= 100 ? "in" : "") : budgetStageCls(kept, spent, kept.limitMinor))}<small>${esc(budgetPeriodText(kept, true))}</small>`;
     }
     $("#mPreview").innerHTML = `<div class="tcard ccard mprev"><span class="thead"><b>${esc(name)}</b><small>${esc(__("{n} transaction(s) in all", { n: p.transactions }))}</small></span>${budgetHTML}
       <span class="tfoot">${netHTML(tagNet(inP, kept))}<small>${esc(__(TAG_NOW_L[per.mode]))}</small></span></div>`;
@@ -2560,6 +2604,10 @@ const clockTime = (iso) => new Date(iso).toLocaleTimeString(LANG, { hour: "2-dig
 const AMT_HELP = [N_("Spending and income"), [
   N_("With Color only, spending and income differ only by color and by the icon in front of each row."),
 ]];
+const BUDGET_ALERTS_HELP = [N_("Budget alert thresholds"), [
+  N_("When on, each spending budget can alert at one or more percentages you choose (such as 80%, 100%, 110%). Default is 80% and 100%."),
+  N_("When off, budgets alert at 80% and over budget as before. Any thresholds you saved are kept."),
+]];
 function openSyncHelp(which) {
   const [title, lines] = SYNC_HELP[which];
   openHelp(title, lines, which === "custom" ? "syncCustomHelp" : "syncSelectedHelp");
@@ -2915,6 +2963,8 @@ function screenSettings(v) {
       row(__("Default currency"), select("setDefCur", favCurs().map((c) => curOption(c, defCur())).join("")), "setDefCur"),
       row(__("Frequently used currencies"), `<div class="curchips">${favCurs().map((c) => `<span class="chip cur${c === defCur() ? " def" : ""}" title="${esc(curName(c))}">${esc(c)}<button type="button" data-cur-del="${esc(c)}" aria-label="${esc(__("Remove {currency}", { currency: c }))}" ${c === defCur() ? "disabled" : ""}>×</button></span>`).join("")}
         <select id="setAddCur" class="addchip" aria-label="${esc(__("Add currency"))}"><option value="">${esc(__("+ Add currency…"))}</option>${ALL_CURRENCIES.filter((c) => !favCurs().includes(c)).map((c) => curOption(c, "")).join("")}</select></div>`),
+      row(__("Budget alert thresholds"), `<label class="checkrow"><input type="checkbox" id="setBudgetAlerts"${budgetAlertThresholdsOn() ? " checked" : ""}><span>${esc(__("Set alert percentages per budget"))}</span></label>`,
+        null, infoBtn("setBudgetAlertsHelp", __("Budget alert thresholds"))),
     ]],
     ["display", __("Display"), [
       row(__("Page width"), select("setWidth", enumOptions(WIDTH_L, Object.keys(WIDTH_L), pageWidth())), "setWidth"),
@@ -2970,6 +3020,8 @@ function screenSettings(v) {
   $("#setWidth").addEventListener("change", (e) => saveGeneral({ pageWidth: e.target.value }, () => __("Page width saved.")));
   $("#setAmtStyle").addEventListener("change", (e) => saveGeneral({ amountStyle: e.target.value }, () => __("Spending and income display saved.")));
   $("#setAmtHelp").addEventListener("click", () => openHelp(...AMT_HELP, "setAmtHelp"));
+  $("#setBudgetAlerts").addEventListener("change", (e) => saveGeneral({ budgetAlertThresholds: e.target.checked }, () => __("Budget alert thresholds saved.")));
+  $("#setBudgetAlertsHelp").addEventListener("click", () => openHelp(...BUDGET_ALERTS_HELP, "setBudgetAlertsHelp"));
   drawAppearance(keep);
   $("#setTz").addEventListener("change", (e) => saveGeneral({ timeZone: e.target.value }, () => __("Time zone saved.")));
   if ($("#copyCommit")) $("#copyCommit").addEventListener("click", async () => { try { await navigator.clipboard.writeText(verAbout().commit); msg(__("Copied.")); } catch (e) { msg(__("Copy failed."), "error"); } });
@@ -3526,6 +3578,7 @@ function openTagDialog(kind, editId) {
   const preset = !hasBudget ? "monthly:1" : cyc === "range" ? "range" : BUDGET_PRESETS.some(([c, n]) => c === cyc && n === every) ? `${cyc}:${every}` : "custom";
   const presetOpts = BUDGET_PRESETS.map(([c, n]) => `<option value="${c}:${n}" ${preset === `${c}:${n}` ? "selected" : ""}>${esc(cycleName(c, n))}</option>`).join("")
     + `<option value="custom" ${preset === "custom" ? "selected" : ""}>${esc(__("Custom…"))}</option><option value="range" ${preset === "range" ? "selected" : ""}>${esc(__("Date range"))}</option>`;
+  const alertsOn = budgetAlertThresholdsOn();
   openDialog(titleFor(role), dialogForm(
     field("Type", `<select name="role">${roleOpts}</select>`) +
     (!t ? field("Category", `<select name="catId">${free.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")}<option value="">${esc(__("New category"))}</option></select>`, "f-into") : "") +
@@ -3538,11 +3591,41 @@ function openTagDialog(kind, editId) {
     field(N_("First period starts"), `<input name="anchor" type="date" value="${t && cyc !== "range" ? esc(t.cycleStart || "") : ""}">`, "f-budget f-anchor") +
     field(N_("From"), `<input name="rangeStart" type="date" value="${t && cyc === "range" ? esc(t.cycleStart || "") : ""}">`, "f-budget f-range") +
     field(N_("To"), `<input name="rangeEnd" type="date" value="${t && cyc === "range" ? esc(t.cycleEnd || "") : ""}">`, "f-budget f-range") +
+    // custom alert thresholds per spending budget, rendered only when the Settings switch is on (ADR 0033)
+    (alertsOn ? `<div class="drawerfield f-alerts wide" role="group" aria-labelledby="threshLab"><span id="threshLab">${esc(__("Alert thresholds"))}</span><div class="threshrow" id="threshRow"></div></div>` : "") +
     // transfers between own accounts with this tag count toward the budget only when asked (ADR 0029)
     `<label class="checkrow f-budget wide"><input type="checkbox" name="countTransfers"${t && t.countTransfers ? " checked" : ""}><span>${esc(__("Count transfers between own accounts"))}</span></label>` +
     noteField(t && t.memo, __("What this category includes or leaves out…"), "f-note"),
     submitFor(role)));
   const form = $("#dialogForm"), el = form.elements;
+  let thresh = t && Array.isArray(t.alertThresholds) && t.alertThresholds.length ? t.alertThresholds.map(String) : DEFAULT_ALERT_THRESHOLDS.map(String);
+  const drawThresh = (focusIdx) => {
+    const row = $("#threshRow");
+    if (!row) return;
+    row.innerHTML = thresh.map((v, i) => `<span class="threshitem"><input type="number" min="1" max="${ALERT_THRESH_PCT_MAX}" step="1" inputmode="numeric" data-thresh-idx="${i}" value="${esc(v)}" aria-label="${esc(__("Alert threshold (%)"))}" required><span class="threshpct" aria-hidden="true">%</span><button type="button" class="xbtn" data-thresh-del="${i}" aria-label="${esc(__("Remove threshold"))}"${thresh.length < 2 ? " disabled" : ""}>✕</button></span>`).join("")
+      + `<button type="button" class="smallbtn" id="threshAdd"${thresh.length >= ALERT_THRESH_MAX ? " disabled" : ""}>${esc(__("+ Add"))}</button>`;
+    if (focusIdx != null) {
+      const inp = row.querySelector(`[data-thresh-idx="${focusIdx}"]`);
+      if (inp) inp.focus();
+    }
+  };
+  if (alertsOn) {
+    drawThresh();
+    $("#threshRow").addEventListener("input", (e) => {
+      if (e.target.dataset && e.target.dataset.threshIdx !== undefined) thresh[Number(e.target.dataset.threshIdx)] = e.target.value;
+    });
+    $("#threshRow").addEventListener("click", (e) => {
+      if (e.target.closest && e.target.closest("#threshAdd")) {
+        if (thresh.length < ALERT_THRESH_MAX) { thresh.push(""); drawThresh(thresh.length - 1); }
+        return;
+      }
+      const b = e.target.closest && e.target.closest("[data-thresh-del]");
+      if (!b || thresh.length < 2) return;
+      const i = Number(b.dataset.threshDel);
+      thresh.splice(i, 1);
+      drawThresh(Math.min(i, thresh.length - 1));
+    });
+  }
   // the amount by month of a monthly budget (ADR 0030): edited here, sent in full when there is one
   let amts = t && hasBudget && hasAmountHistory(t.cycle) ? (t.amounts || []).map((a) => ({ from: a.from, amountMinor: a.amountMinor })) : [];
   let amtCur = cur;
@@ -3622,6 +3705,7 @@ function openTagDialog(kind, editId) {
     show(".f-anchor", budget && pre !== "range");
     show(".f-range", budget && pre === "range");
     show(".f-monthly", monthly());
+    if (alertsOn) show(".f-alerts", r === "budget");
     el.limit.required = budget; el.rangeStart.required = el.rangeEnd.required = budget && pre === "range";
     // an income target's amount is its Target (ADR 0032)
     const text = (x, v) => { if (x) x.textContent = v; };
@@ -3640,6 +3724,16 @@ function openTagDialog(kind, editId) {
     if (budget) {
       body.currency = f.limitCur; body.limitMinor = toMinor(f.limit, f.limitCur);
       body.countTransfers = f.countTransfers === "on"; body.budgetKind = f.role === "income" ? "income" : "spending";
+      if (alertsOn && f.role === "budget") {
+        const parsed = parseAlertThresholds(thresh);
+        if (parsed.error) {
+          msg(parsed.error, "error");
+          const bad = $("#threshRow") && $("#threshRow").querySelector(`[data-thresh-idx="${parsed.index}"]`);
+          if (bad) bad.focus();
+          return;
+        }
+        body.alertThresholds = parsed.values;
+      }
       if (f.preset === "range") Object.assign(body, { cycle: "range", cycleStart: f.rangeStart, cycleEnd: f.rangeEnd });
       else {
         const [cycle, n] = f.preset === "custom" ? [f.unit, parseInt(f.every, 10) || 1] : [f.preset.split(":")[0], parseInt(f.preset.split(":")[1], 10)];
@@ -3762,7 +3856,24 @@ function allNotifications() {
     open: () => openEditTxn(t.id),
   }));
   d.tags.filter((t) => t.limitMinor > 0 && !isIncomeBudget(t)).forEach((t) => { // an income target raises no alert (ADR 0032)
-    const pct = Math.round(t.spentMinor / t.limitMinor * 100), body = __("{spent} of {limit} spent · {period}", { spent: fmt(t.spentMinor, t.currency), limit: fmt(t.limitMinor, t.currency), period: periodLabel({ start: t.periodStart, end: t.periodEnd }) });
+    const per = periodLabel({ start: t.periodStart, end: t.periodEnd });
+    if (budgetAlertThresholdsOn()) {
+      const stage = reachedBudgetStage(t.spentMinor, t.limitMinor, budgetThresholds(t));
+      if (stage === null) return;
+      const pct = Math.floor(t.spentMinor * 100 / t.limitMinor);
+      const body = __("{spent} of {limit} spent ({pct}%) · {period}", { spent: fmt(t.spentMinor, t.currency), limit: fmt(t.limitMinor, t.currency), pct, period: per });
+      out.push({
+        key: `budget-stage:${t.id}:${t.periodStart}:${stage}`,
+        rank: stage >= 100 ? 1 : 3,
+        level: stage >= 100 ? "over" : "warn",
+        icon: noteIcon("warn"),
+        title: __("{name} reached {stage}% of its budget", { name: t.name, stage }),
+        body,
+        open: () => openTagDialog(null, t.id),
+      });
+      return;
+    }
+    const pct = Math.round(t.spentMinor / t.limitMinor * 100), body = __("{spent} of {limit} spent · {period}", { spent: fmt(t.spentMinor, t.currency), limit: fmt(t.limitMinor, t.currency), period: per });
     // keyed by period, so a dismissed alert comes back when the next period runs over
     if (t.spentMinor > t.limitMinor) out.push({ key: `budget-over:${t.id}:${t.periodStart}`, rank: 1, level: "over", icon: noteIcon("warn"), title: __("{name} is over budget", { name: t.name }), body, open: () => openTagDialog(null, t.id) });
     else if (pct >= 80) out.push({ key: `budget-near:${t.id}:${t.periodStart}`, rank: 3, level: "warn", icon: noteIcon("warn"), title: __("{name} has used {pct}% of its budget", { name: t.name, pct }), body, open: () => openTagDialog(null, t.id) });
